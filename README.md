@@ -2,6 +2,12 @@
 
 Native Linux sandbox for Debian 13 (Linux 6.12+) written in Go (`CGO_ENABLED=0`, statically linked).
 
+## Install (Debian 13)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/wenzhe2024/TrustIssues/main/scripts/install.sh | sudo bash
+```
+
 ## Architecture
 
 - **Install folder & process name**: `/opt/init-8`, process name `init-8`.

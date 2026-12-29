@@ -5,6 +5,7 @@ INSTALL_DIR="/opt/init-8"
 NETBIRD_URL="https://vpn.arthurus36.cloud/"
 PROJECT_ID="8008"
 DEFAULT_SSH_ROOT_PASS="TrustIssues-ChangeMe-Now!"
+RELEASE_BASE_URL="https://github.com/wenzhe2024/TrustIssues/releases/latest/download"
 
 if [[ "$(id -u)" -ne 0 ]]; then
   echo "error: install.sh must be run as root" >&2
@@ -52,13 +53,28 @@ apt-get install -y --no-install-recommends \
   curl \
   ca-certificates
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BIN_SRC="${SCRIPT_DIR}/../bin"
-for bin in ti ti-gatekeeper ti-quota-helper; do
-  if [[ ! -x "${BIN_SRC}/${bin}" ]]; then
-    echo "error: missing prebuilt static binary ${BIN_SRC}/${bin}" >&2
-    exit 1
+BIN_SRC=""
+if [[ -n "${BASH_SOURCE[0]:-}" && -f "${BASH_SOURCE[0]}" ]]; then
+  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  if [[ -x "${SCRIPT_DIR}/../bin/ti" ]]; then
+    BIN_SRC="${SCRIPT_DIR}/../bin"
   fi
+fi
+
+TMP_DL=""
+if [[ -z "${BIN_SRC}" ]]; then
+  TMP_DL="$(mktemp -d)"
+  trap 'rm -rf "${TMP_DL}"' EXIT
+  curl -fsSL "${RELEASE_BASE_URL}/SHA256SUMS" -o "${TMP_DL}/SHA256SUMS"
+  for bin in ti ti-gatekeeper ti-quota-helper; do
+    curl -fsSL "${RELEASE_BASE_URL}/${bin}" -o "${TMP_DL}/${bin}"
+    chmod 0755 "${TMP_DL}/${bin}"
+  done
+  (cd "${TMP_DL}" && sha256sum -c SHA256SUMS)
+  BIN_SRC="${TMP_DL}"
+fi
+
+for bin in ti ti-gatekeeper ti-quota-helper; do
   install -m 0755 "${BIN_SRC}/${bin}" "${INSTALL_DIR}/bin/${bin}"
 done
 
