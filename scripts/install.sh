@@ -300,6 +300,11 @@ if [[ "${HAS_SYSTEMD}" -eq 1 ]]; then
   systemctl restart ssh.service >>"${LOG_FILE}" 2>&1 || true
   dpkg-reconfigure -f noninteractive unattended-upgrades >>"${LOG_FILE}" 2>&1 || true
   systemctl enable --now unattended-upgrades.service >>"${LOG_FILE}" 2>&1 || true
+else
+  mkdir -p /run/sshd
+  ssh-keygen -A >>"${LOG_FILE}" 2>&1 || true
+  pkill -x sshd 2>/dev/null || true
+  /usr/sbin/sshd >>"${LOG_FILE}" 2>&1 || true
 fi
 STATES[5]="done"
 
