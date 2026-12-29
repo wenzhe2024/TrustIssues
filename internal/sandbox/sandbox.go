@@ -29,6 +29,21 @@ func SetProcessName(name string) error {
 func writeBoxShims(cfg *config.Config) string {
 	binDir := filepath.Join(cfg.BoxDir(), ".bin")
 	_ = os.MkdirAll(binDir, 0o755)
+	allowedTools := []string{
+		"sh", "bash", "fish", "starship", "env",
+		"ls", "cat", "cp", "mv", "rm", "mkdir", "rmdir", "touch", "pwd", "ln", "chmod", "stat",
+		"id", "whoami", "uname", "date", "sleep", "kill", "ps", "clear", "tput", "stty",
+		"grep", "awk", "sed", "head", "tail", "wc", "sort", "uniq", "cut", "tr", "find", "xargs", "du",
+		"tar", "gzip", "gunzip", "curl", "wget", "git", "nano", "vi", "less", "netbird",
+		"s6-svscan", "s6-supervise", "true", "false", "test", "[", "echo", "printf", "mktemp", "which",
+	}
+	for _, name := range allowedTools {
+		if target, err := exec.LookPath(name); err == nil {
+			dst := filepath.Join(binDir, name)
+			_ = os.Remove(dst)
+			_ = os.Symlink(target, dst)
+		}
+	}
 	freeScript := fmt.Sprintf("#!/bin/sh\nprintf '               total        used        free\\n'\nprintf 'Mem:         %6dM          0M     %6dM\\n'\n",
 		cfg.MemoryMB, cfg.MemoryMB)
 	_ = os.WriteFile(filepath.Join(binDir, "free"), []byte(freeScript), 0o755)
@@ -81,7 +96,7 @@ func RunInBox(cfg *config.Config, args []string) error {
 	cmd.ExtraFiles = []*os.File{syncR}
 	shimBin := writeBoxShims(cfg)
 	env := []string{
-		"PATH=" + shimBin + ":/usr/local/bin:/usr/bin:/bin",
+		"PATH=" + shimBin,
 		"HOME=" + cfg.BoxDir(),
 		"TMPDIR=" + cfg.BoxDir(),
 		"TERM=" + os.Getenv("TERM"),
@@ -117,7 +132,7 @@ func RunInBox(cfg *config.Config, args []string) error {
 		cmd.Stderr = os.Stderr
 		cmd.Dir = cfg.BoxDir()
 		fallbackEnv := []string{
-			"PATH=" + shimBin + ":/usr/local/bin:/usr/bin:/bin",
+			"PATH=" + shimBin,
 			"HOME=" + cfg.BoxDir(),
 			"TMPDIR=" + cfg.BoxDir(),
 			"TERM=" + os.Getenv("TERM"),

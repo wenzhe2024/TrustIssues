@@ -172,7 +172,7 @@ cat > "${INSTALL_DIR}/box/.config/fish/config.fish" <<'EOF'
 set -g fish_greeting ""
 set -gx TMPDIR /opt/init-8/box
 if test -d /opt/init-8/box/.bin
-    fish_add_path -p /opt/init-8/box/.bin
+    set -gx PATH /opt/init-8/box/.bin
 end
 if command -q starship
     starship init fish | source
