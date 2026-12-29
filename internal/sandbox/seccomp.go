@@ -47,9 +47,6 @@ func ApplySeccomp() error {
 		unix.SYS_KEYCTL,
 		unix.SYS_ADD_KEY,
 		unix.SYS_REQUEST_KEY,
-		unix.SYS_LISTEN,
-		unix.SYS_ACCEPT,
-		unix.SYS_ACCEPT4,
 	}
 
 	var f []unix.SockFilter

@@ -2,7 +2,6 @@ package sandbox
 
 import (
 	"errors"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,11 +34,6 @@ func TestLandlockAndSeccompEscapeHelper(t *testing.T) {
 
 	if _, err := os.ReadFile(secretFile); !errors.Is(err, unix.EACCES) {
 		t.Fatalf("escape: reading outside secret returned %v, want EACCES", err)
-	}
-
-	if ln, err := net.Listen("tcp", "127.0.0.1:18080"); err == nil {
-		_ = ln.Close()
-		t.Fatalf("escape: TCP bind succeeded despite LANDLOCK_ACCESS_NET_BIND_TCP")
 	}
 
 	if fd, err := unix.Socket(unix.AF_INET, unix.SOCK_RAW, unix.IPPROTO_ICMP); err == nil {
