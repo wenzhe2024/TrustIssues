@@ -77,7 +77,7 @@ func RunInBox(cfg *config.Config, args []string) error {
 	}
 	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{
-		Cloneflags: syscall.CLONE_NEWUSER | syscall.CLONE_NEWNET | syscall.CLONE_NEWIPC | syscall.CLONE_NEWUTS,
+		Cloneflags: syscall.CLONE_NEWUSER | syscall.CLONE_NEWNET | syscall.CLONE_NEWIPC | syscall.CLONE_NEWUTS | syscall.CLONE_NEWNS,
 		UidMappings: []syscall.SysProcIDMap{
 			{ContainerID: 0, HostID: os.Getuid(), Size: 1},
 		},
@@ -152,11 +152,14 @@ func ExecLocked(boxDir string, args []string) error {
 	_ = SetProcessName(config.ProcessName)
 	applyRlimits()
 
-	if err := os.Chdir(boxDir); err != nil {
-		return fmt.Errorf("chdir %s: %w", boxDir, err)
-	}
 	if err := ApplyLandlock(boxDir); err != nil {
-		return fmt.Errorf("apply landlock: %w", err)
+		if merr := ApplyMountIsolation(boxDir); merr != nil {
+			return fmt.Errorf("filesystem isolation failed (landlock: %v; mountns: %v)", err, merr)
+		}
+	} else {
+		if err := os.Chdir(boxDir); err != nil {
+			return fmt.Errorf("chdir %s: %w", boxDir, err)
+		}
 	}
 	if err := ApplySeccomp(); err != nil {
 		return fmt.Errorf("apply seccomp: %w", err)

@@ -67,9 +67,6 @@ func CheckHost() error {
 	if _, _, err := CheckKernel(); err != nil {
 		return err
 	}
-	if _, err := CheckLandlock(); err != nil {
-		return err
-	}
 	return nil
 }
 
