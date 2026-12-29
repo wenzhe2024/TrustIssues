@@ -241,7 +241,7 @@ else
 fi
 printf "\n${FAINT}────────────────────────────────────────────────────────${RESET}\n"
 printf "${BOLD}${ORANGE}NetBird${RESET}\n\n"
-env ${NB_ENV} netbird up --management-url "${NETBIRD_URL}" --no-browser 2>&1 || true
+env ${NB_ENV} netbird up --management-url "${NETBIRD_URL}" --no-browser --allow-server-ssh --enable-ssh-root 2>&1 || true
 printf "\n${FAINT}────────────────────────────────────────────────────────${RESET}\n"
 printf "${MUTED}Press Enter to continue...${RESET}"
 read -r </dev/tty
