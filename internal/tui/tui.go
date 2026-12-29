@@ -208,16 +208,18 @@ const (
 )
 
 func render(tty *os.File, sliders []slider, sel int, typed string) {
+	const inner = 66
 	var sb strings.Builder
 	sb.WriteString("\x1b[2J\x1b[H")
-	sb.WriteString(ansiFaint + "╭──────────────────────────────────────────────────────────────────╮" + ansiReset + "\r\n")
-	sb.WriteString(ansiFaint + "│ " + ansiReset + ansiBold + ansiOrange + "TrustIssues" + ansiReset + ansiMuted + "  Resource Limits" + ansiReset + strings.Repeat(" ", 38) + ansiFaint + "│" + ansiReset + "\r\n")
-	sb.WriteString(ansiFaint + "├──────────────────────────────────────────────────────────────────┤" + ansiReset + "\r\n")
-	sb.WriteString(ansiFaint + "│" + strings.Repeat(" ", 66) + "│" + ansiReset + "\r\n")
+	sb.WriteString(ansiFaint + "╭" + strings.Repeat("─", inner) + "╮" + ansiReset + "\r\n")
+	headerPlain := " TrustIssues  Resource Limits"
+	sb.WriteString(ansiFaint + "│" + ansiReset + " " + ansiBold + ansiOrange + "TrustIssues" + ansiReset + "  " + ansiMuted + "Resource Limits" + ansiReset + strings.Repeat(" ", inner-len(headerPlain)) + ansiFaint + "│" + ansiReset + "\r\n")
+	sb.WriteString(ansiFaint + "├" + strings.Repeat("─", inner) + "┤" + ansiReset + "\r\n")
+	sb.WriteString(ansiFaint + "│" + strings.Repeat(" ", inner) + "│" + ansiReset + "\r\n")
 
 	for i, s := range sliders {
 		active := i == sel
-		width := 28
+		width := 26
 		filled := 0
 		if s.max > s.min {
 			filled = int(((s.val - s.min) * uint64(width)) / (s.max - s.min))
@@ -248,18 +250,26 @@ func render(tty *os.File, sliders []slider, sel int, typed string) {
 			valCol = ansiBold + ansiOrange
 		}
 
-		line := fmt.Sprintf("%s%s%s%s  %s  %s%-8s%s %s%-9s%s",
-			cursor, labelCol, s.label, ansiReset,
-			bar,
-			valCol, valStr, ansiReset,
-			ansiFaint, maxStr, ansiReset,
-		)
-		sb.WriteString(ansiFaint + "│ " + ansiReset + line + ansiFaint + "     │" + ansiReset + "\r\n")
+		valColWidth := 8
+		if len(valStr) > valColWidth {
+			valColWidth = len(valStr)
+		}
+		valPadded := valStr + strings.Repeat(" ", valColWidth-len(valStr))
+
+		visibleLen := 1 + 2 + len(s.label) + 2 + (width + 1) + 2 + len(valPadded) + 1 + len(maxStr)
+		pad := inner - visibleLen
+		if pad < 1 {
+			pad = 1
+		}
+
+		sb.WriteString(ansiFaint + "│" + ansiReset + " " + cursor + labelCol + s.label + ansiReset + "  " + bar + "  " + valCol + valPadded + ansiReset + " " + ansiFaint + maxStr + ansiReset + strings.Repeat(" ", pad) + ansiFaint + "│" + ansiReset + "\r\n")
 	}
 
-	sb.WriteString(ansiFaint + "│" + strings.Repeat(" ", 66) + "│" + ansiReset + "\r\n")
-	sb.WriteString(ansiFaint + "├──────────────────────────────────────────────────────────────────┤" + ansiReset + "\r\n")
-	sb.WriteString(ansiFaint + "│ " + ansiMuted + "↑↓ SELECT   ←→ ADJUST   0-9 EXACT   ENTER CONFIRM   Q QUIT      " + ansiFaint + " │" + ansiReset + "\r\n")
-	sb.WriteString(ansiFaint + "╰──────────────────────────────────────────────────────────────────╯" + ansiReset + "\r\n")
+	sb.WriteString(ansiFaint + "│" + strings.Repeat(" ", inner) + "│" + ansiReset + "\r\n")
+	sb.WriteString(ansiFaint + "├" + strings.Repeat("─", inner) + "┤" + ansiReset + "\r\n")
+	footer := " ↑↓ SELECT   ←→ ADJUST   0-9 EXACT   ENTER CONFIRM   Q QUIT"
+	footerRunes := len([]rune(footer))
+	sb.WriteString(ansiFaint + "│" + ansiMuted + footer + strings.Repeat(" ", inner-footerRunes) + ansiFaint + "│" + ansiReset + "\r\n")
+	sb.WriteString(ansiFaint + "╰" + strings.Repeat("─", inner) + "╯" + ansiReset + "\r\n")
 	_, _ = fmt.Fprint(tty, sb.String())
 }
