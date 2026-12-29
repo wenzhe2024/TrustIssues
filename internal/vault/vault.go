@@ -39,7 +39,7 @@ func Seal(boxDir, vaultPath string, pass []byte) error {
 		if err != nil || rel == "." {
 			return err
 		}
-		if rel == ".netbird" {
+		if rel == ".netbird" || rel == ".config" || rel == ".bin" {
 			return filepath.SkipDir
 		}
 		info, err := d.Info()
@@ -210,7 +210,7 @@ func WipeDirContents(dir string) error {
 		return err
 	}
 	for _, e := range entries {
-		if e.Name() == ".netbird" {
+		if e.Name() == ".netbird" || e.Name() == ".config" || e.Name() == ".bin" {
 			continue
 		}
 		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {

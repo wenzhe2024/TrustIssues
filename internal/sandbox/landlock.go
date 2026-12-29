@@ -83,6 +83,7 @@ func ApplyLandlock(boxDir string) error {
 		"/etc/ssl",
 		"/etc/ca-certificates",
 		"/etc/ld.so.conf.d",
+		"/etc/fish",
 	}
 	for _, p := range roDirs {
 		if st, err := os.Stat(p); err == nil && st.IsDir() {
@@ -100,6 +101,8 @@ func ApplyLandlock(boxDir string) error {
 		"/etc/nsswitch.conf",
 		"/etc/passwd",
 		"/etc/group",
+		"/etc/locale.conf",
+		"/etc/default/locale",
 	}
 	for _, p := range roFiles {
 		if st, err := os.Stat(p); err == nil && !st.IsDir() {
