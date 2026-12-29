@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"trustissues/internal/audit"
 	"trustissues/internal/auth"
@@ -73,10 +75,44 @@ func main() {
 			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
 			os.Exit(1)
 		}
-		if err := sandbox.RunInBox(cfg, []string{"/bin/sh"}); err != nil {
+		shell := "/bin/sh"
+		if fish, err := exec.LookPath("fish"); err == nil {
+			shell = fish
+		}
+		if err := sandbox.RunInBox(cfg, []string{shell}); err != nil {
 			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
 			os.Exit(1)
 		}
+	case "delete":
+		cfg, err := config.Load("")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
+			os.Exit(1)
+		}
+		log := audit.New(cfg.AuditPath())
+		if err := auth.PromptAndVerify(cfg.HashPath(), log); err != nil {
+			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
+			os.Exit(1)
+		}
+		tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "ti: open /dev/tty: %v\n", err)
+			os.Exit(1)
+		}
+		_, _ = fmt.Fprint(tty, "Delete TrustIssues and all box data? [y/N]: ")
+		ans, _ := bufio.NewReader(tty).ReadString('\n')
+		_ = tty.Close()
+		ans = strings.TrimSpace(ans)
+		if ans != "y" && ans != "Y" {
+			fmt.Println("Cancelled.")
+			return
+		}
+		_ = os.Remove("/usr/local/bin/ti")
+		if err := os.RemoveAll(cfg.Home); err != nil {
+			fmt.Fprintf(os.Stderr, "ti: delete %s: %v\n", cfg.Home, err)
+			os.Exit(1)
+		}
+		fmt.Println("Deleted.")
 	case "configure":
 		cfg, err := config.Load("")
 		if err != nil {
@@ -194,5 +230,5 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: ti <run -- <cmd> | enter | configure | init | preflight>")
+	fmt.Fprintln(os.Stderr, "usage: ti <run -- <cmd> | enter | configure | delete | init | preflight>")
 }

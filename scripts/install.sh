@@ -97,8 +97,11 @@ if ! apt-get update -qq >>"${LOG_FILE}" 2>&1; then
   fail_step 1 "apt-get update failed."
 fi
 if ! apt-get install -y -qq --no-install-recommends \
-  passt s6 nftables unattended-upgrades quota e2fsprogs openssh-server curl ca-certificates >>"${LOG_FILE}" 2>&1; then
+  passt s6 nftables unattended-upgrades quota e2fsprogs openssh-server curl ca-certificates fish >>"${LOG_FILE}" 2>&1; then
   fail_step 1 "Package installation failed."
+fi
+if ! command -v starship >/dev/null 2>&1; then
+  curl -sS https://starship.rs/install.sh | sh -s -- -y >>"${LOG_FILE}" 2>&1 || true
 fi
 STATES[1]="done"
 
@@ -137,6 +140,40 @@ chmod 4755 "${INSTALL_DIR}/bin/ti-quota-helper"
 ln -sf "${INSTALL_DIR}/bin/ti" /usr/local/bin/ti
 chmod 0700 "${INSTALL_DIR}/etc" "${INSTALL_DIR}/logs"
 chmod 0755 "${INSTALL_DIR}/box"
+mkdir -p "${INSTALL_DIR}/box/.config/fish" /root/.config/fish
+cat > "${INSTALL_DIR}/box/.config/starship.toml" <<'EOF'
+add_newline = false
+format = "$os$username$directory$character"
+
+[os]
+disabled = false
+format = "[$symbol]($style)"
+style = "bold #89b4fa"
+
+[username]
+show_always = true
+format = "[$user ]($style)"
+style_user = "bold #b4befe"
+style_root = "bold #f38ba8"
+
+[directory]
+format = "[$path ]($style)"
+style = "bold #94e2d5"
+truncation_length = 0
+truncate_to_repo = false
+
+[character]
+success_symbol = "[❯](bold #a6e3a1)"
+error_symbol = "[❯](bold #f38ba8)"
+EOF
+cp "${INSTALL_DIR}/box/.config/starship.toml" /root/.config/starship.toml
+cat > "${INSTALL_DIR}/box/.config/fish/config.fish" <<'EOF'
+set -g fish_greeting ""
+if command -q starship
+    starship init fish | source
+end
+EOF
+cp "${INSTALL_DIR}/box/.config/fish/config.fish" /root/.config/fish/config.fish
 if [[ "${HAS_PRJQUOTA}" -eq 1 ]]; then
   chattr +P -p "${PROJECT_ID}" "${INSTALL_DIR}/box" >>"${LOG_FILE}" 2>&1 || true
 fi
@@ -237,8 +274,11 @@ fi
 cat > /etc/ssh/sshd_config.d/99-trustissues.conf <<EOF
 PermitRootLogin yes
 PasswordAuthentication yes
+PrintMotd no
+PrintLastLog no
 ListenAddress 0.0.0.0
 EOF
+touch /root/.hushlogin
 if ip -o -4 addr show dev wt0 >/dev/null 2>&1; then
   WT0_IP="$(ip -o -4 addr show dev wt0 | awk '{print $4}' | cut -d/ -f1 | head -n1)"
   sed -i "s/^ListenAddress .*/ListenAddress ${WT0_IP}/" /etc/ssh/sshd_config.d/99-trustissues.conf
@@ -260,7 +300,7 @@ STATES[5]="done"
 draw_ui
 printf "\n${FAINT}╭────────────────────────────────────────────────────────╮${RESET}\n"
 printf "${FAINT}│${RESET} ${GREEN}✓${RESET} ${BOLD}${FG}Ready${RESET}                                                ${FAINT}│${RESET}\n"
-printf "${FAINT}│${RESET} ${MUTED}Commands:${RESET} ${FG}ti run -- <cmd>   ti enter   ti configure${RESET}    ${FAINT}│${RESET}\n"
+printf "${FAINT}│${RESET} ${MUTED}Commands:${RESET} ${FG}ti run   ti enter   ti configure   ti delete${RESET} ${FAINT}│${RESET}\n"
 if [[ "${ENFORCED_ROOT_PASS}" -eq 1 ]]; then
   printf "${FAINT}│${RESET} ${MUTED}SSH Root:${RESET} ${FG}%-25s${RESET} ${FAINT}(change on login)${RESET}  ${FAINT}│${RESET}\n" "${DEFAULT_SSH_ROOT_PASS}"
 fi
