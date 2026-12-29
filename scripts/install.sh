@@ -196,27 +196,21 @@ draw_ui
 if ! command -v netbird >/dev/null 2>&1; then
   curl -fsSL https://pkgs.netbird.io/install.sh | sh >>"${LOG_FILE}" 2>&1 || true
 fi
-mkdir -p "${INSTALL_DIR}/box/services/netbird" "${INSTALL_DIR}/box/.netbird" /var/lib/netbird
+mkdir -p "${INSTALL_DIR}/box/.netbird" /var/lib/netbird
 chmod 0777 /var/lib/netbird
-cat > "${INSTALL_DIR}/box/services/netbird/run" <<EOF
-#!/bin/sh
-export NB_USE_NETSTACK_MODE=true
-exec /usr/bin/netbird service run \
-  --management-url ${NETBIRD_URL} \
-  --config ${INSTALL_DIR}/box/.netbird/config.json \
-  --log-file ${INSTALL_DIR}/box/.netbird/netbird.log \
-  --daemon-addr unix://${INSTALL_DIR}/box/.netbird/netbird.sock
-EOF
-chmod +x "${INSTALL_DIR}/box/services/netbird/run"
-if [[ -f "${INSTALL_DIR}/etc/svscan.pid" ]]; then
-  old_pid="$(cat "${INSTALL_DIR}/etc/svscan.pid" 2>/dev/null || true)"
+if [[ -f "${INSTALL_DIR}/etc/netbird.pid" ]]; then
+  old_pid="$(cat "${INSTALL_DIR}/etc/netbird.pid" 2>/dev/null || true)"
   if [[ -n "${old_pid}" ]]; then
     kill "${old_pid}" 2>/dev/null || true
   fi
 fi
 sleep 1
-"${INSTALL_DIR}/bin/ti" run --supervise >>"${LOG_FILE}" 2>&1 &
-echo $! > "${INSTALL_DIR}/etc/svscan.pid"
+"${INSTALL_DIR}/bin/ti" run -- /usr/bin/env NB_USE_NETSTACK_MODE=true /usr/bin/netbird service run \
+  --management-url "${NETBIRD_URL}" \
+  --config "${INSTALL_DIR}/box/.netbird/config.json" \
+  --log-file "${INSTALL_DIR}/box/.netbird/netbird.log" \
+  --daemon-addr "unix://${INSTALL_DIR}/box/.netbird/netbird.sock" >>"${LOG_FILE}" 2>&1 &
+echo $! > "${INSTALL_DIR}/etc/netbird.pid"
 for _ in 1 2 3 4 5 6 7 8 9 10; do
   [[ -S "${INSTALL_DIR}/box/.netbird/netbird.sock" ]] && break
   sleep 1
