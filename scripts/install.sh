@@ -28,14 +28,16 @@ STEPS=(
 STATES=("pending" "pending" "pending" "pending" "pending" "pending")
 
 draw_ui() {
+  local inner=56
   printf "\033[2J\033[H"
   printf "${FAINT}╭────────────────────────────────────────────────────────╮${RESET}\n"
-  printf "${FAINT}│${RESET} ${BOLD}${ORANGE}TrustIssues${RESET}  ${MUTED}Installer${RESET}                                 ${FAINT}│${RESET}\n"
+  printf "${FAINT}│${RESET} ${BOLD}${ORANGE}TrustIssues${RESET}  ${MUTED}Installer${RESET}%*s${FAINT}│${RESET}\n" $((inner - 23)) ""
   printf "${FAINT}├────────────────────────────────────────────────────────┤${RESET}\n"
-  printf "${FAINT}│${RESET}                                                        ${FAINT}│${RESET}\n"
+  printf "${FAINT}│${RESET}%*s${FAINT}│${RESET}\n" "${inner}" ""
   for i in "${!STEPS[@]}"; do
     local st="${STATES[$i]}"
     local label="${STEPS[$i]}"
+    local pad=$((inner - 5 - ${#label}))
     local icon col
     case "${st}" in
       done)    icon="${GREEN}✓${RESET}"; col="${MUTED}" ;;
@@ -43,9 +45,9 @@ draw_ui() {
       fail)    icon="${RED}✗${RESET}"; col="${RED}" ;;
       *)       icon="${FAINT}○${RESET}"; col="${FAINT}" ;;
     esac
-    printf "${FAINT}│${RESET}  %b  %b%-49s${RESET} ${FAINT}│${RESET}\n" "${icon}" "${col}" "${label}"
+    printf "${FAINT}│${RESET}  %b  %b%s${RESET}%*s${FAINT}│${RESET}\n" "${icon}" "${col}" "${label}" "${pad}" ""
   done
-  printf "${FAINT}│${RESET}                                                        ${FAINT}│${RESET}\n"
+  printf "${FAINT}│${RESET}%*s${FAINT}│${RESET}\n" "${inner}" ""
   printf "${FAINT}╰────────────────────────────────────────────────────────╯${RESET}\n"
 }
 
@@ -303,9 +305,10 @@ STATES[5]="done"
 
 draw_ui
 printf "\n${FAINT}╭────────────────────────────────────────────────────────╮${RESET}\n"
-printf "${FAINT}│${RESET} ${GREEN}✓${RESET} ${BOLD}${FG}Ready${RESET}                                                ${FAINT}│${RESET}\n"
+printf "${FAINT}│${RESET} ${GREEN}✓${RESET} ${BOLD}${FG}Ready${RESET}%*s${FAINT}│${RESET}\n" 48 ""
 printf "${FAINT}│${RESET} ${MUTED}Commands:${RESET} ${FG}ti run   ti enter   ti configure   ti delete${RESET} ${FAINT}│${RESET}\n"
 if [[ "${ENFORCED_ROOT_PASS}" -eq 1 ]]; then
-  printf "${FAINT}│${RESET} ${MUTED}SSH Root:${RESET} ${FG}%-25s${RESET} ${FAINT}(change on login)${RESET}  ${FAINT}│${RESET}\n" "${DEFAULT_SSH_ROOT_PASS}"
+  local_ssh_len=$((11 + ${#DEFAULT_SSH_ROOT_PASS} + 18))
+  printf "${FAINT}│${RESET} ${MUTED}SSH Root:${RESET} ${FG}%s${RESET} ${FAINT}(change on login)${RESET}%*s${FAINT}│${RESET}\n" "${DEFAULT_SSH_ROOT_PASS}" $((56 - local_ssh_len)) ""
 fi
 printf "${FAINT}╰────────────────────────────────────────────────────────╯${RESET}\n\n"

@@ -181,6 +181,7 @@ func ExecLocked(boxDir string, args []string) error {
 	}
 
 	_ = SetProcessName(config.ProcessName)
+	_ = unix.Prctl(unix.PR_SET_DUMPABLE, 0, 0, 0, 0)
 	applyRlimits()
 
 	if os.Getenv("TI_DROP_UID") == "65534" && os.Geteuid() == 0 {

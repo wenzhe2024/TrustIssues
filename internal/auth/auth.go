@@ -134,28 +134,35 @@ func ReadPassNoEcho(prompt string) ([]byte, error) {
 }
 
 func PromptAndVerify(hashPath string, auditLog *audit.Logger) error {
+	pass, err := PromptAndVerifyKeep(hashPath, auditLog)
+	clear(pass)
+	return err
+}
+
+func PromptAndVerifyKeep(hashPath string, auditLog *audit.Logger) ([]byte, error) {
 	rawHash, err := os.ReadFile(hashPath)
 	if err != nil {
-		return fmt.Errorf("access pass hash missing (reinstall required): %w", err)
+		return nil, fmt.Errorf("access pass hash missing (reinstall required): %w", err)
 	}
 	pass, err := ReadPassNoEcho("Access Pass: ")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	ok, err := VerifyHash(string(rawHash), pass)
-	clear(pass)
 	if err != nil {
-		return err
+		clear(pass)
+		return nil, err
 	}
 	if !ok {
+		clear(pass)
 		count := incrementFailCount(hashPath + ".fails")
 		if auditLog != nil {
 			_ = auditLog.Log("AUTH_FAIL", fmt.Sprintf("invalid access pass attempt count=%d", count))
 		}
-		return errors.New("invalid access pass")
+		return nil, errors.New("invalid access pass")
 	}
 	_ = os.Remove(hashPath + ".fails")
-	return nil
+	return pass, nil
 }
 
 func incrementFailCount(path string) int {

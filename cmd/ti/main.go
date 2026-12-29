@@ -16,6 +16,7 @@ import (
 	"trustissues/internal/quota"
 	"trustissues/internal/sandbox"
 	"trustissues/internal/tui"
+	"trustissues/internal/vault"
 )
 
 func main() {
@@ -71,16 +72,27 @@ func main() {
 			os.Exit(1)
 		}
 		log := audit.New(cfg.AuditPath())
-		if err := auth.PromptAndVerify(cfg.HashPath(), log); err != nil {
+		pass, err := auth.PromptAndVerifyKeep(cfg.HashPath(), log)
+		if err != nil {
 			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
+			os.Exit(1)
+		}
+		defer clear(pass)
+		if err := vault.Unseal(cfg.VaultPath(), cfg.BoxDir(), pass); err != nil {
+			fmt.Fprintf(os.Stderr, "ti: unseal vault: %v\n", err)
 			os.Exit(1)
 		}
 		shell := "/bin/sh"
 		if fish, err := exec.LookPath("fish"); err == nil {
 			shell = fish
 		}
-		if err := sandbox.RunInBox(cfg, []string{shell}); err != nil {
-			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
+		runErr := sandbox.RunInBox(cfg, []string{shell})
+		if err := vault.Seal(cfg.BoxDir(), cfg.VaultPath(), pass); err != nil {
+			fmt.Fprintf(os.Stderr, "ti: seal vault: %v\n", err)
+			os.Exit(1)
+		}
+		if runErr != nil {
+			fmt.Fprintf(os.Stderr, "ti: %v\n", runErr)
 			os.Exit(1)
 		}
 	case "delete":
@@ -210,6 +222,11 @@ func main() {
 		if err := auth.StoreHash(cfg.HashPath(), hash); err != nil {
 			clear(pass)
 			fmt.Fprintf(os.Stderr, "ti: store access pass hash: %v\n", err)
+			os.Exit(1)
+		}
+		if err := vault.Seal(cfg.BoxDir(), cfg.VaultPath(), pass); err != nil {
+			clear(pass)
+			fmt.Fprintf(os.Stderr, "ti: seal initial vault: %v\n", err)
 			os.Exit(1)
 		}
 		fmt.Printf("\x1b[38;2;82;78;73m╭──────────────────────────────────────────╮\x1b[0m\n")

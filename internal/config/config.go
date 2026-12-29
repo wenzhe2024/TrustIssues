@@ -39,6 +39,7 @@ func (c *Config) LogsDir() string    { return filepath.Join(c.Home, "logs") }
 func (c *Config) BoxDir() string     { return filepath.Join(c.Home, "box") }
 func (c *Config) ConfigPath() string { return filepath.Join(c.EtcDir(), "config") }
 func (c *Config) HashPath() string   { return filepath.Join(c.EtcDir(), "pass.hash") }
+func (c *Config) VaultPath() string  { return filepath.Join(c.EtcDir(), "box.vault") }
 func (c *Config) AuditPath() string  { return filepath.Join(c.LogsDir(), "audit.log") }
 
 func Default(home string) *Config {
