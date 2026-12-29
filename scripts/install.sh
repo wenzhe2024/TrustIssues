@@ -197,13 +197,14 @@ if ! command -v netbird >/dev/null 2>&1; then
   curl -fsSL https://pkgs.netbird.io/install.sh | sh >>"${LOG_FILE}" 2>&1 || true
 fi
 mkdir -p "${INSTALL_DIR}/box/.netbird" /var/lib/netbird
-chmod 0777 /var/lib/netbird
+chmod -R 0777 /var/lib/netbird
 if [[ -f "${INSTALL_DIR}/etc/netbird.pid" ]]; then
   old_pid="$(cat "${INSTALL_DIR}/etc/netbird.pid" 2>/dev/null || true)"
   if [[ -n "${old_pid}" ]]; then
     kill "${old_pid}" 2>/dev/null || true
   fi
 fi
+rm -f "${INSTALL_DIR}/box/.netbird/netbird.sock"
 sleep 1
 "${INSTALL_DIR}/bin/ti" run -- /usr/bin/env NB_USE_NETSTACK_MODE=true /usr/bin/netbird service run \
   --management-url "${NETBIRD_URL}" \
@@ -215,6 +216,10 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
   [[ -S "${INSTALL_DIR}/box/.netbird/netbird.sock" ]] && break
   sleep 1
 done
+if [[ ! -S "${INSTALL_DIR}/box/.netbird/netbird.sock" ]]; then
+  tail -n 20 "${INSTALL_DIR}/box/.netbird/netbird.log" "${LOG_FILE}" 2>/dev/null || true
+  fail_step 4 "NetBird daemon failed to create socket."
+fi
 printf "\n${FAINT}────────────────────────────────────────────────────────${RESET}\n"
 printf "${BOLD}${ORANGE}NetBird${RESET} ${MUTED}(Box)${RESET}\n\n"
 NB_USE_NETSTACK_MODE=true /usr/bin/netbird up --daemon-addr "unix://${INSTALL_DIR}/box/.netbird/netbird.sock" --management-url "${NETBIRD_URL}" --no-browser --allow-server-ssh 2>&1 || true
