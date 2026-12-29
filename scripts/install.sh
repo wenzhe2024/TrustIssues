@@ -111,8 +111,11 @@ chown -R netbird:netbird /var/lib/netbird /var/run/netbird /etc/netbird
 systemctl daemon-reload
 systemctl enable --now netbird.service
 
-echo "Starting NetBird enrollment (approve this peer via the link below):"
-netbird up --management-url "${NETBIRD_URL}" --no-browser || true
+echo "================================================================"
+echo "NetBird enrollment output (verbatim):"
+netbird up --management-url "${NETBIRD_URL}" --no-browser 2>&1 || true
+echo "================================================================"
+read -r -p "Press Enter after completing NetBird enrollment to continue..." </dev/tty
 
 PUB_IFACE="$(ip route show default | awk '/default/ {print $5; exit}')"
 if [[ -n "${PUB_IFACE}" ]]; then

@@ -17,3 +17,4 @@ Always update this file whenever there is a breakthrough or at the end of each u
   - Verified live in a delegated `debian:13` container: `ti preflight` passed, `ti run` blocked `/opt/init-8/etc/pass.hash` and `/etc/shadow` with `Permission denied` while allowing writes in `/opt/init-8/box`, and `ti run --supervise` restarted a killed `s6` service (`PID 212 -> 216`).
   - Verified real `ext4 prjquota` enforcement via `ti-quota-helper`: 10 MB quota blocked unprivileged writes with `Disk quota exceeded`, shrinking below written data (4 MB < 7 MB) was refused, growing to 20 MB and shrinking to 8 MB both succeeded.
   - Verified `scripts/install.sh` syntax (`bash -n`) and fail-closed refusal in `debian:13` when `prjquota` is missing.
+  - Updated `scripts/install.sh` to print `netbird up` output verbatim (handling both URL-only and URL + device code) and pause for Enter on `/dev/tty` before continuing.
