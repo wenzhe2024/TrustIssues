@@ -68,11 +68,14 @@ func FindDelegatedDir() (string, error) {
 }
 
 func Setup(name string, memoryMB, cores uint64) (*BoxCgroup, error) {
-	parent, err := FindDelegatedDir()
+	selfDir, err := FindDelegatedDir()
 	if err != nil {
 		return nil, err
 	}
-	_ = os.WriteFile(filepath.Join(parent, "cgroup.subtree_control"), []byte("+memory +cpu"), 0o644)
+	parent, err := resolveParentWithControllers(selfDir)
+	if err != nil {
+		return nil, err
+	}
 
 	dir := filepath.Join(parent, name)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -92,6 +95,29 @@ func Setup(name string, memoryMB, cores uint64) (*BoxCgroup, error) {
 	}
 
 	return &BoxCgroup{Dir: dir}, nil
+}
+
+func hasSubtreeControllers(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, "cgroup.subtree_control"))
+	if err != nil {
+		return false
+	}
+	s := string(b)
+	return strings.Contains(s, "memory") && strings.Contains(s, "cpu")
+}
+
+func resolveParentWithControllers(selfDir string) (string, error) {
+	if hasSubtreeControllers(selfDir) {
+		return selfDir, nil
+	}
+	if err := os.WriteFile(filepath.Join(selfDir, "cgroup.subtree_control"), []byte("+memory +cpu"), 0o644); err == nil {
+		return selfDir, nil
+	}
+	up := filepath.Dir(selfDir)
+	if strings.HasPrefix(up, cgroupRoot) && up != selfDir && hasSubtreeControllers(up) {
+		return up, nil
+	}
+	return "", fmt.Errorf("cannot enable memory/cpu subtree_control in %s or parent %s", selfDir, up)
 }
 
 func (b *BoxCgroup) AddPID(pid int) error {

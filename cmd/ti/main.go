@@ -33,17 +33,30 @@ func main() {
 		}
 	case "run":
 		args := os.Args[2:]
-		if len(args) > 0 && args[0] == "--" {
+		supervise := false
+		if len(args) > 0 && args[0] == "--supervise" {
+			supervise = true
 			args = args[1:]
 		}
-		if len(args) == 0 {
-			fmt.Fprintln(os.Stderr, "usage: ti run -- <command> [args...]")
-			os.Exit(2)
+		if len(args) > 0 && args[0] == "--" {
+			args = args[1:]
 		}
 		cfg, err := config.Load("")
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
 			os.Exit(1)
+		}
+		if supervise {
+			svcDir := filepath.Join(cfg.BoxDir(), "services")
+			if err := os.MkdirAll(svcDir, 0o755); err != nil {
+				fmt.Fprintf(os.Stderr, "ti: %v\n", err)
+				os.Exit(1)
+			}
+			args = []string{"s6-svscan", svcDir}
+		}
+		if len(args) == 0 {
+			fmt.Fprintln(os.Stderr, "usage: ti run [--supervise | -- <command> [args...]]")
+			os.Exit(2)
 		}
 		if err := sandbox.RunInBox(cfg, args); err != nil {
 			fmt.Fprintf(os.Stderr, "ti: %v\n", err)

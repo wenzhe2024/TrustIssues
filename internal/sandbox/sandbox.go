@@ -12,6 +12,7 @@ import (
 
 	"trustissues/internal/cgroup"
 	"trustissues/internal/config"
+	"trustissues/internal/gatekeeper"
 	"trustissues/internal/preflight"
 )
 
@@ -37,16 +38,23 @@ func RunInBox(cfg *config.Config, args []string) error {
 		return fmt.Errorf("resolve executable: %w", err)
 	}
 
+	syncR, syncW, err := os.Pipe()
+	if err != nil {
+		return fmt.Errorf("create sync pipe: %w", err)
+	}
+
 	childArgs := append([]string{"__exec", cfg.BoxDir()}, args...)
 	cmd := exec.Command(self, childArgs...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	cmd.Dir = cfg.BoxDir()
+	cmd.ExtraFiles = []*os.File{syncR}
 	cmd.Env = []string{
 		"PATH=/usr/local/bin:/usr/bin:/bin",
 		"HOME=" + cfg.BoxDir(),
 		"TERM=" + os.Getenv("TERM"),
+		"TI_SYNC_FD=3",
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Cloneflags: syscall.CLONE_NEWUSER | syscall.CLONE_NEWNET | syscall.CLONE_NEWIPC | syscall.CLONE_NEWUTS,
@@ -59,12 +67,33 @@ func RunInBox(cfg *config.Config, args []string) error {
 	}
 
 	if err := cmd.Start(); err != nil {
+		_ = syncR.Close()
+		_ = syncW.Close()
 		return fmt.Errorf("start sandboxed child: %w", err)
 	}
+	_ = syncR.Close()
+
 	if err := cg.AddPID(cmd.Process.Pid); err != nil {
+		_ = syncW.Close()
 		_ = cmd.Process.Kill()
 		return fmt.Errorf("attach child to cgroup: %w", err)
 	}
+
+	pastaCmd, err := gatekeeper.AttachPasta(cmd.Process.Pid)
+	if err != nil {
+		_ = syncW.Close()
+		_ = cmd.Process.Kill()
+		return fmt.Errorf("attach pasta gatekeeper (refusing to run): %w", err)
+	}
+	defer func() {
+		if pastaCmd != nil && pastaCmd.Process != nil {
+			_ = pastaCmd.Process.Kill()
+			_ = pastaCmd.Wait()
+		}
+	}()
+
+	_, _ = syncW.Write([]byte{1})
+	_ = syncW.Close()
 
 	return cmd.Wait()
 }
@@ -74,6 +103,14 @@ func ExecLocked(boxDir string, args []string) error {
 		return fmt.Errorf("no command specified")
 	}
 	runtime.LockOSThread()
+
+	if os.Getenv("TI_SYNC_FD") == "3" {
+		syncF := os.NewFile(3, "ti-sync")
+		buf := make([]byte, 1)
+		_, _ = syncF.Read(buf)
+		_ = syncF.Close()
+	}
+
 	_ = SetProcessName(config.ProcessName)
 
 	if err := os.Chdir(boxDir); err != nil {

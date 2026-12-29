@@ -3,14 +3,17 @@
 Always update this file whenever there is a breakthrough or at the end of each unit of work to record what was last done and what comes next.
 
 ## Current Status
-- Milestone 1 complete and committed.
-- All 3 static Go binaries (`ti`, `ti-gatekeeper`, `ti-quota-helper`) build cleanly with `CGO_ENABLED=0`.
-- Host unit tests and kernel escape tests (Landlock ABI 6 FS isolation, TCP listen/bind denial, seccomp `SOCK_RAW`, `AF_PACKET`, `mount`, Argon2id pass verification/zeroing, CIDR private-range blocking + audit logging, disk quota shrink-floor validation) all pass.
-- Verified fail-closed cgroups v2 refusal inside a plain `debian:13` container via `podman`.
+- All automated milestones (1–6) complete, verified with real output, and committed.
+- **Only remaining human-in-the-loop step**: running `scripts/install.sh` on a live Debian 13 host to click through and approve the Netbird peer enrollment link (`https://vpn.arthurus36.cloud/`).
 
 ## Log
-- **2026-12-29**:
+- **2026-12-29 (Milestone 1)**:
   - Initialized Go 1.27 module (`trustissues`) with `golang.org/x/sys/unix` and `golang.org/x/crypto/argon2`.
-  - Implemented `config`, `audit`, `auth` (Argon2id + no-echo `/dev/tty` + memory zeroing), `preflight`, `cgroup` (cgroups v2 fail-closed), `quota` (`quotactl` project quotas + shrink floor), `sandbox` (Landlock ABI 6 + seccomp-BPF + namespaces + `init-8` process name), `gatekeeper` (CIDR filter + `pasta` wrapper), `tui` (3-slider raw-mode TUI), `cmd/ti`, `cmd/ti-gatekeeper`, `cmd/ti-quota-helper`, `scripts/install.sh` (Debian 13 installer + Netbird/SSH/nftables/unattended-upgrades hardening), and `README.md`.
-  - Breakthrough: Go's multi-threaded runtime requires `runtime.LockOSThread()` before `landlock_restrict_self` + `seccomp` + `unix.Exec` so the restrictions stay on the executing OS thread. Added `SYS_LISTEN`, `SYS_ACCEPT`, and `SYS_ACCEPT4` to seccomp alongside Landlock `LANDLOCK_ACCESS_NET_BIND_TCP` for defense-in-depth against incoming connections.
-  - Installed `podman` and `passt` on the Void Linux host and verified `ti` inside `docker.io/library/debian:13`.
+  - Built 3 static `CGO_ENABLED=0` binaries (`ti`, `ti-gatekeeper`, `ti-quota-helper`), Landlock ABI 6 + seccomp-BPF + namespaces, Argon2id one-time access pass, cgroups v2, `quotactl` project quotas, 3-slider TUI, `scripts/install.sh`, and `README.md`.
+  - Breakthrough: `runtime.LockOSThread()` is required before `landlock_restrict_self` + `seccomp` + `unix.Exec` in Go; added `SYS_LISTEN`, `SYS_ACCEPT`, `SYS_ACCEPT4` to seccomp for defense-in-depth against incoming connections.
+- **2026-12-29 (Milestones 2–6)**:
+  - Wired `pasta` (`--config-net --no-map-gw --tcp-ports none --udp-ports none`) with a parent/child sync pipe into `sandbox.RunInBox`, and added `ti run --supervise` (`s6-svscan`).
+  - Breakthrough: In cgroups v2, when the calling shell shares a cgroup with `ti`, enabling `cgroup.subtree_control` on the current cgroup fails with `EBUSY` (no internal processes rule). Updated `cgroup.Setup` to resolve a sibling under the parent cgroup when `subtree_control` is already enabled there.
+  - Verified live in a delegated `debian:13` container: `ti preflight` passed, `ti run` blocked `/opt/init-8/etc/pass.hash` and `/etc/shadow` with `Permission denied` while allowing writes in `/opt/init-8/box`, and `ti run --supervise` restarted a killed `s6` service (`PID 212 -> 216`).
+  - Verified real `ext4 prjquota` enforcement via `ti-quota-helper`: 10 MB quota blocked unprivileged writes with `Disk quota exceeded`, shrinking below written data (4 MB < 7 MB) was refused, growing to 20 MB and shrinking to 8 MB both succeeded.
+  - Verified `scripts/install.sh` syntax (`bash -n`) and fail-closed refusal in `debian:13` when `prjquota` is missing.
