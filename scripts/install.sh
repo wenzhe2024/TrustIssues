@@ -12,8 +12,8 @@ if [[ "$(id -u)" -ne 0 ]]; then
   exit 1
 fi
 
-if [[ ! -r /etc/os-release ]] || ! grep -q '^ID=debian' /etc/os-release || ! grep -q '^VERSION_ID="13"' /etc/os-release; then
-  echo "error: Debian 13 is required" >&2
+if ! command -v apt-get >/dev/null 2>&1; then
+  echo "error: apt-get is required (Debian/Ubuntu-based system)" >&2
   exit 1
 fi
 
