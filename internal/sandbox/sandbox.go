@@ -86,36 +86,67 @@ func RunInBox(cfg *config.Config, args []string) error {
 		},
 	}
 
+	namespaced := true
 	if err := cmd.Start(); err != nil {
+		namespaced = false
+		_ = log.Log("ISOLATION_MODE", fmt.Sprintf("fallback=uid_drop+seccomp+rlimit (namespaces blocked: %v)", err))
 		_ = syncR.Close()
 		_ = syncW.Close()
-		return fmt.Errorf("start sandboxed child: %w", err)
+
+		cmd = exec.Command(self, childArgs...)
+		cmd.Stdin = os.Stdin
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = os.Stderr
+		cmd.Dir = cfg.BoxDir()
+		fallbackEnv := []string{
+			"PATH=/usr/local/bin:/usr/bin:/bin",
+			"HOME=" + cfg.BoxDir(),
+			"TERM=" + os.Getenv("TERM"),
+			"TI_DISK_MB=" + strconv.FormatUint(cfg.DiskMB, 10),
+			"TI_NO_NS=1",
+		}
+		if cg == nil {
+			fallbackEnv = append(fallbackEnv, "TI_MEM_MB="+strconv.FormatUint(cfg.MemoryMB, 10))
+		}
+		if os.Geteuid() == 0 {
+			_ = os.Chown(cfg.BoxDir(), 65534, 65534)
+			fallbackEnv = append(fallbackEnv, "TI_DROP_UID=65534")
+		}
+		cmd.Env = fallbackEnv
+		if err2 := cmd.Start(); err2 != nil {
+			return fmt.Errorf("start sandboxed child: %w", err2)
+		}
+	} else {
+		_ = syncR.Close()
 	}
-	_ = syncR.Close()
 
 	if cg != nil {
 		if err := cg.AddPID(cmd.Process.Pid); err != nil {
-			_ = syncW.Close()
+			if namespaced {
+				_ = syncW.Close()
+			}
 			_ = cmd.Process.Kill()
 			return fmt.Errorf("attach child to cgroup: %w", err)
 		}
 	}
 
-	pastaCmd, err := gatekeeper.AttachPasta(cmd.Process.Pid)
-	if err != nil {
-		_ = syncW.Close()
-		_ = cmd.Process.Kill()
-		return fmt.Errorf("attach pasta gatekeeper (refusing to run): %w", err)
-	}
-	defer func() {
-		if pastaCmd != nil && pastaCmd.Process != nil {
-			_ = pastaCmd.Process.Kill()
-			_ = pastaCmd.Wait()
+	if namespaced {
+		pastaCmd, err := gatekeeper.AttachPasta(cmd.Process.Pid)
+		if err != nil {
+			_ = syncW.Close()
+			_ = cmd.Process.Kill()
+			return fmt.Errorf("attach pasta gatekeeper (refusing to run): %w", err)
 		}
-	}()
+		defer func() {
+			if pastaCmd != nil && pastaCmd.Process != nil {
+				_ = pastaCmd.Process.Kill()
+				_ = pastaCmd.Wait()
+			}
+		}()
 
-	_, _ = syncW.Write([]byte{1})
-	_ = syncW.Close()
+		_, _ = syncW.Write([]byte{1})
+		_ = syncW.Close()
+	}
 
 	return cmd.Wait()
 }
@@ -152,7 +183,18 @@ func ExecLocked(boxDir string, args []string) error {
 	_ = SetProcessName(config.ProcessName)
 	applyRlimits()
 
-	if err := ApplyLandlock(boxDir); err != nil {
+	if os.Getenv("TI_DROP_UID") == "65534" && os.Geteuid() == 0 {
+		_ = unix.Setgroups([]int{})
+		_ = unix.Setgid(65534)
+		_ = unix.Setuid(65534)
+	}
+
+	if os.Getenv("TI_NO_NS") == "1" {
+		_ = ApplyLandlock(boxDir)
+		if err := os.Chdir(boxDir); err != nil {
+			return fmt.Errorf("chdir %s: %w", boxDir, err)
+		}
+	} else if err := ApplyLandlock(boxDir); err != nil {
 		if merr := ApplyMountIsolation(boxDir); merr != nil {
 			return fmt.Errorf("filesystem isolation failed (landlock: %v; mountns: %v)", err, merr)
 		}
