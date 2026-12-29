@@ -222,20 +222,24 @@ WantedBy=multi-user.target
 EOF
 mkdir -p /var/lib/netbird /var/run/netbird /etc/netbird
 chown -R netbird:netbird /var/lib/netbird /var/run/netbird /etc/netbird
+NB_ENV=""
 if [[ "${HAS_SYSTEMD}" -eq 1 ]]; then
   systemctl daemon-reload >>"${LOG_FILE}" 2>&1 || true
   systemctl enable --now netbird.service >>"${LOG_FILE}" 2>&1 || true
 else
-  if [[ -c /dev/net/tun ]]; then
+  pkill -x netbird 2>/dev/null || true
+  sleep 1
+  if ( : <> /dev/net/tun ) 2>/dev/null; then
     /usr/bin/netbird service run --management-url "${NETBIRD_URL}" >/var/log/netbird.log 2>&1 &
   else
+    NB_ENV="NB_USE_NETSTACK_MODE=true"
     NB_USE_NETSTACK_MODE=true /usr/bin/netbird service run --management-url "${NETBIRD_URL}" >/var/log/netbird.log 2>&1 &
   fi
   sleep 2
 fi
 printf "\n${FAINT}────────────────────────────────────────────────────────${RESET}\n"
 printf "${BOLD}${ORANGE}NetBird${RESET}\n\n"
-netbird up --management-url "${NETBIRD_URL}" --no-browser 2>&1 || true
+env ${NB_ENV} netbird up --management-url "${NETBIRD_URL}" --no-browser 2>&1 || true
 printf "\n${FAINT}────────────────────────────────────────────────────────${RESET}\n"
 printf "${MUTED}Press Enter to continue...${RESET}"
 read -r </dev/tty
