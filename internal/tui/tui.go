@@ -127,23 +127,7 @@ func RunSliders(initial Limits, bounds Bounds) (Limits, error) {
 			return Limits{}, errors.New("aborted")
 		}
 		b := buf[:n]
-		switch {
-		case n == 1 && (b[0] == '\r' || b[0] == '\n'):
-			applyTyped(&sliders[sel], &typed)
-			return Limits{
-				MemoryMB: sliders[0].val,
-				Cores:    sliders[1].val,
-				DiskMB:   sliders[2].val,
-			}, nil
-		case n == 1 && (b[0] == 3 || b[0] == 'q'):
-			return Limits{}, errors.New("cancelled by user")
-		case n == 1 && b[0] >= '0' && b[0] <= '9':
-			typed += string(b[0])
-		case n == 1 && (b[0] == 127 || b[0] == 8):
-			if len(typed) > 0 {
-				typed = typed[:len(typed)-1]
-			}
-		case n >= 3 && b[0] == 27 && b[1] == '[':
+		if n >= 3 && b[0] == 27 && b[1] == '[' {
 			applyTyped(&sliders[sel], &typed)
 			switch b[2] {
 			case 'A':
@@ -167,6 +151,26 @@ func RunSliders(initial Limits, bounds Bounds) (Limits, error) {
 					s.val -= s.step
 				} else {
 					s.val = s.min
+				}
+			}
+		} else {
+			for _, ch := range b {
+				switch {
+				case ch == '\r' || ch == '\n':
+					applyTyped(&sliders[sel], &typed)
+					return Limits{
+						MemoryMB: sliders[0].val,
+						Cores:    sliders[1].val,
+						DiskMB:   sliders[2].val,
+					}, nil
+				case ch == 3 || ch == 'q':
+					return Limits{}, errors.New("cancelled by user")
+				case ch >= '0' && ch <= '9':
+					typed += string(ch)
+				case ch == 127 || ch == 8:
+					if len(typed) > 0 {
+						typed = typed[:len(typed)-1]
+					}
 				}
 			}
 		}

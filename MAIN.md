@@ -18,3 +18,5 @@ Always update this file whenever there is a breakthrough or at the end of each u
   - Verified real `ext4 prjquota` enforcement via `ti-quota-helper`: 10 MB quota blocked unprivileged writes with `Disk quota exceeded`, shrinking below written data (4 MB < 7 MB) was refused, growing to 20 MB and shrinking to 8 MB both succeeded.
   - Verified `scripts/install.sh` syntax (`bash -n`) and fail-closed refusal in `debian:13` when `prjquota` is missing.
   - Updated `scripts/install.sh` to print `netbird up` output verbatim (handling both URL-only and URL + device code) and pause for Enter on `/dev/tty` before continuing.
+  - Breakthrough: PTY testing caught a real bug in `internal/tui/tui.go` where multi-byte digit reads (`n > 1`) were ignored; fixed to iterate over non-escape bytes.
+  - Added `internal/tui/tui_test.go` and verified `ti init`, `ti enter` (wrong pass no-echo + audit log without plaintext, real pass no-echo + locked shell), `ti configure` (no-echo + arrow keys + exact digits + real `ext4 prjquota`), and full `scripts/install.sh` end-to-end (including verbatim NetBird URL+code pause) inside a `debian:13` container via `podman`.
