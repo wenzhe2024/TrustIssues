@@ -70,6 +70,7 @@ func RunInBox(cfg *config.Config, args []string) error {
 	env := []string{
 		"PATH=/usr/local/bin:/usr/bin:/bin",
 		"HOME=" + cfg.BoxDir(),
+		"TMPDIR=" + cfg.BoxDir(),
 		"TERM=" + os.Getenv("TERM"),
 		"LANG=C.UTF-8",
 		"LC_ALL=C.UTF-8",
@@ -105,6 +106,7 @@ func RunInBox(cfg *config.Config, args []string) error {
 		fallbackEnv := []string{
 			"PATH=/usr/local/bin:/usr/bin:/bin",
 			"HOME=" + cfg.BoxDir(),
+			"TMPDIR=" + cfg.BoxDir(),
 			"TERM=" + os.Getenv("TERM"),
 			"LANG=C.UTF-8",
 			"LC_ALL=C.UTF-8",
