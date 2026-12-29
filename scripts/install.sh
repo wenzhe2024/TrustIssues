@@ -200,7 +200,11 @@ mkdir -p "${INSTALL_DIR}/box/services/netbird" "${INSTALL_DIR}/box/.netbird"
 cat > "${INSTALL_DIR}/box/services/netbird/run" <<EOF
 #!/bin/sh
 export NB_USE_NETSTACK_MODE=true
-exec /usr/bin/netbird service run --management-url ${NETBIRD_URL} --config ${INSTALL_DIR}/box/.netbird/config.json --daemon-addr unix://${INSTALL_DIR}/box/.netbird/netbird.sock
+exec /usr/bin/netbird service run \
+  --management-url ${NETBIRD_URL} \
+  --config ${INSTALL_DIR}/box/.netbird/config.json \
+  --log-file ${INSTALL_DIR}/box/.netbird/netbird.log \
+  --daemon-addr unix://${INSTALL_DIR}/box/.netbird/netbird.sock
 EOF
 chmod +x "${INSTALL_DIR}/box/services/netbird/run"
 if [[ -f "${INSTALL_DIR}/etc/svscan.pid" ]]; then
@@ -212,7 +216,10 @@ fi
 sleep 1
 "${INSTALL_DIR}/bin/ti" run --supervise >>"${LOG_FILE}" 2>&1 &
 echo $! > "${INSTALL_DIR}/etc/svscan.pid"
-sleep 3
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  [[ -S "${INSTALL_DIR}/box/.netbird/netbird.sock" ]] && break
+  sleep 1
+done
 printf "\n${FAINT}────────────────────────────────────────────────────────${RESET}\n"
 printf "${BOLD}${ORANGE}NetBird${RESET} ${MUTED}(Box)${RESET}\n\n"
 NB_USE_NETSTACK_MODE=true /usr/bin/netbird up --daemon-addr "unix://${INSTALL_DIR}/box/.netbird/netbird.sock" --management-url "${NETBIRD_URL}" --no-browser --allow-server-ssh 2>&1 || true
