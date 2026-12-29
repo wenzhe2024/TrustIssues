@@ -16,15 +16,15 @@ RESET='\033[0m'
 
 ok() { printf "${GREEN}✓${RESET} %s\n" "$1"; }
 
-printf "\n${BOLD}${ORANGE}TRUSTISSUES${RESET} ${MUTED}INSTALLER${RESET}\n\n"
+printf "\n${BOLD}${ORANGE}TrustIssues${RESET} ${MUTED}Installer${RESET}\n\n"
 
 if [[ "$(id -u)" -ne 0 ]]; then
-  echo "error: install.sh must be run as root" >&2
+  echo "Run as root." >&2
   exit 1
 fi
 
 if ! command -v apt-get >/dev/null 2>&1; then
-  echo "error: apt-get is required (Debian/Ubuntu-based system)" >&2
+  echo "Requires apt-get." >&2
   exit 1
 fi
 
@@ -33,7 +33,7 @@ kmaj="${kver%%.*}"
 krest="${kver#*.}"
 kmin="${krest%%.*}"
 if (( kmaj < 6 || (kmaj == 6 && kmin < 12) )); then
-  echo "error: Linux kernel 6.12+ required for Landlock ABI 6 (found ${kver})" >&2
+  echo "Requires Linux 6.12+ (found ${kver})." >&2
   exit 1
 fi
 
@@ -42,8 +42,6 @@ HAS_PRJQUOTA=0
 mount_opts="$(findmnt -n -o OPTIONS -T "${INSTALL_DIR}/box" 2>/dev/null || true)"
 if grep -Eq '(^|,)(prjquota|pquota)(,|$)' <<< "${mount_opts}"; then
   HAS_PRJQUOTA=1
-else
-  echo "notice: filesystem hosting ${INSTALL_DIR}/box has no prjquota/pquota; using RLIMIT_FSIZE + directory-usage enforcement."
 fi
 
 HAS_SYSTEMD=0
@@ -149,7 +147,7 @@ else
 fi
 
 printf "\n${FAINT}──────────────────────────────────────────${RESET}\n"
-printf "${BOLD}${ORANGE}NETBIRD${RESET}\n"
+printf "${BOLD}${ORANGE}NetBird${RESET}\n"
 netbird up --management-url "${NETBIRD_URL}" --no-browser 2>&1 || true
 printf "${FAINT}──────────────────────────────────────────${RESET}\n"
 read -r -p "Press Enter to continue..." </dev/tty

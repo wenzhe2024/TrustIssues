@@ -177,7 +177,7 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Printf("\x1b[38;2;82;78;73m╭──────────────────────────────────────────╮\x1b[0m\n")
-		fmt.Printf("\x1b[38;2;82;78;73m│\x1b[0m \x1b[1m\x1b[38;2;244;104;58mACCESS PASS\x1b[0m  \x1b[38;2;154;149;142mShown once. No recovery.\x1b[0m    \x1b[38;2;82;78;73m│\x1b[0m\n")
+		fmt.Printf("\x1b[38;2;82;78;73m│\x1b[0m \x1b[1m\x1b[38;2;244;104;58mAccess Pass\x1b[0m  \x1b[38;2;154;149;142mShown once. No recovery.\x1b[0m    \x1b[38;2;82;78;73m│\x1b[0m\n")
 		fmt.Printf("\x1b[38;2;82;78;73m│\x1b[0m \x1b[1m\x1b[38;2;247;245;242m%-40s\x1b[0m \x1b[38;2;82;78;73m│\x1b[0m\n", string(pass))
 		fmt.Printf("\x1b[38;2;82;78;73m╰──────────────────────────────────────────╯\x1b[0m\n")
 		clear(pass)

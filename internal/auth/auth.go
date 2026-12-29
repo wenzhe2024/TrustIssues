@@ -138,7 +138,7 @@ func PromptAndVerify(hashPath string, auditLog *audit.Logger) error {
 	if err != nil {
 		return fmt.Errorf("access pass hash missing (reinstall required): %w", err)
 	}
-	pass, err := ReadPassNoEcho("TrustIssues access pass: ")
+	pass, err := ReadPassNoEcho("Access Pass: ")
 	if err != nil {
 		return err
 	}

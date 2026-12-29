@@ -211,7 +211,7 @@ func render(tty *os.File, sliders []slider, sel int, typed string) {
 	var sb strings.Builder
 	sb.WriteString("\x1b[2J\x1b[H")
 	sb.WriteString(ansiFaint + "╭──────────────────────────────────────────────────────────────────╮" + ansiReset + "\r\n")
-	sb.WriteString(ansiFaint + "│ " + ansiReset + ansiBold + ansiOrange + "TRUSTISSUES" + ansiReset + ansiMuted + "  RESOURCE LIMITS" + ansiReset + strings.Repeat(" ", 38) + ansiFaint + "│" + ansiReset + "\r\n")
+	sb.WriteString(ansiFaint + "│ " + ansiReset + ansiBold + ansiOrange + "TrustIssues" + ansiReset + ansiMuted + "  Resource Limits" + ansiReset + strings.Repeat(" ", 38) + ansiFaint + "│" + ansiReset + "\r\n")
 	sb.WriteString(ansiFaint + "├──────────────────────────────────────────────────────────────────┤" + ansiReset + "\r\n")
 	sb.WriteString(ansiFaint + "│" + strings.Repeat(" ", 66) + "│" + ansiReset + "\r\n")
 
