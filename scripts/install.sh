@@ -239,8 +239,12 @@ if ip -o -4 addr show dev wt0 >/dev/null 2>&1; then
   WT0_IP="$(ip -o -4 addr show dev wt0 | awk '{print $4}' | cut -d/ -f1 | head -n1)"
   sed -i "s/^ListenAddress .*/ListenAddress ${WT0_IP}/" /etc/ssh/sshd_config.d/99-trustissues.conf
 fi
-echo "root:${DEFAULT_SSH_ROOT_PASS}" | chpasswd >>"${LOG_FILE}" 2>&1
-chage -d 0 root >>"${LOG_FILE}" 2>&1
+ENFORCED_ROOT_PASS=0
+if [[ "${HAS_SYSTEMD}" -eq 0 || "${HAS_PRJQUOTA}" -eq 0 ]]; then
+  echo "root:${DEFAULT_SSH_ROOT_PASS}" | chpasswd >>"${LOG_FILE}" 2>&1
+  chage -d 0 root >>"${LOG_FILE}" 2>&1
+  ENFORCED_ROOT_PASS=1
+fi
 if [[ "${HAS_SYSTEMD}" -eq 1 ]]; then
   systemctl enable --now ssh.service >>"${LOG_FILE}" 2>&1 || true
   systemctl restart ssh.service >>"${LOG_FILE}" 2>&1 || true
@@ -253,5 +257,7 @@ draw_ui
 printf "\n${FAINT}╭────────────────────────────────────────────────────────╮${RESET}\n"
 printf "${FAINT}│${RESET} ${GREEN}✓${RESET} ${BOLD}${FG}Ready${RESET}                                                ${FAINT}│${RESET}\n"
 printf "${FAINT}│${RESET} ${MUTED}Commands:${RESET} ${FG}ti run -- <cmd>   ti enter   ti configure${RESET}    ${FAINT}│${RESET}\n"
-printf "${FAINT}│${RESET} ${MUTED}SSH Root:${RESET} ${FG}%-25s${RESET} ${FAINT}(change on login)${RESET}  ${FAINT}│${RESET}\n" "${DEFAULT_SSH_ROOT_PASS}"
+if [[ "${ENFORCED_ROOT_PASS}" -eq 1 ]]; then
+  printf "${FAINT}│${RESET} ${MUTED}SSH Root:${RESET} ${FG}%-25s${RESET} ${FAINT}(change on login)${RESET}  ${FAINT}│${RESET}\n" "${DEFAULT_SSH_ROOT_PASS}"
+fi
 printf "${FAINT}╰────────────────────────────────────────────────────────╯${RESET}\n\n"
