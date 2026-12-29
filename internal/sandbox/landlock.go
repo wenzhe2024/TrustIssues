@@ -114,13 +114,18 @@ func ApplyLandlock(boxDir string) error {
 		"/dev/zero",
 		"/dev/urandom",
 		"/dev/random",
+		"/dev/ptmx",
+		"/dev/tty",
 	}
 	for _, p := range devFiles {
 		if _, err := os.Stat(p); err == nil {
-			if err := addPathRule(rulesetFd, p, accessFSDevRW); err != nil {
+			if err := addPathRule(rulesetFd, p, accessFSDevRW|unix.LANDLOCK_ACCESS_FS_IOCTL_DEV); err != nil {
 				return fmt.Errorf("landlock dev %s: %w", p, err)
 			}
 		}
+	}
+	if st, err := os.Stat("/dev/pts"); err == nil && st.IsDir() {
+		_ = addPathRule(rulesetFd, "/dev/pts", accessFSDevRW|unix.LANDLOCK_ACCESS_FS_READ_DIR|unix.LANDLOCK_ACCESS_FS_IOCTL_DEV)
 	}
 
 	if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
