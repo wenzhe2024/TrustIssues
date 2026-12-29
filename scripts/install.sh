@@ -170,6 +170,10 @@ EOF
 cp "${INSTALL_DIR}/box/.config/starship.toml" /root/.config/starship.toml
 cat > "${INSTALL_DIR}/box/.config/fish/config.fish" <<'EOF'
 set -g fish_greeting ""
+set -gx TMPDIR /opt/init-8/box
+if test -d /opt/init-8/box/.bin
+    fish_add_path -p /opt/init-8/box/.bin
+end
 if command -q starship
     starship init fish | source
 end
