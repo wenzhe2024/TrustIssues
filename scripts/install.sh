@@ -119,11 +119,11 @@ TMP_DL=""
 if [[ -z "${BIN_SRC}" ]]; then
   TMP_DL="$(mktemp -d)"
   trap 'rm -rf "${TMP_DL}"' EXIT
-  if ! curl -fsSL "${RELEASE_BASE_URL}/SHA256SUMS" -o "${TMP_DL}/SHA256SUMS" >>"${LOG_FILE}" 2>&1; then
+  if ! curl -fsSL --connect-timeout 15 --max-time 60 --retry 2 "${RELEASE_BASE_URL}/SHA256SUMS" -o "${TMP_DL}/SHA256SUMS" >>"${LOG_FILE}" 2>&1; then
     fail_step 2 "Failed to download SHA256SUMS."
   fi
   for bin in ti ti-gatekeeper ti-quota-helper; do
-    if ! curl -fsSL "${RELEASE_BASE_URL}/${bin}" -o "${TMP_DL}/${bin}" >>"${LOG_FILE}" 2>&1; then
+    if ! curl -fsSL --connect-timeout 15 --max-time 60 --retry 2 "${RELEASE_BASE_URL}/${bin}" -o "${TMP_DL}/${bin}" >>"${LOG_FILE}" 2>&1; then
       fail_step 2 "Failed to download ${bin}."
     fi
     chmod 0755 "${TMP_DL}/${bin}"
