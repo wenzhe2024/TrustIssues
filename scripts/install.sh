@@ -197,7 +197,7 @@ if ! command -v netbird >/dev/null 2>&1; then
   curl -fsSL https://pkgs.netbird.io/install.sh | sh >>"${LOG_FILE}" 2>&1 || true
 fi
 mkdir -p "${INSTALL_DIR}/box/services/netbird" "${INSTALL_DIR}/box/.netbird" /var/lib/netbird
-chown 65534:65534 /var/lib/netbird
+chmod 0777 /var/lib/netbird
 cat > "${INSTALL_DIR}/box/services/netbird/run" <<EOF
 #!/bin/sh
 export NB_USE_NETSTACK_MODE=true
