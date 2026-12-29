@@ -7,6 +7,17 @@ PROJECT_ID="8008"
 DEFAULT_SSH_ROOT_PASS="TrustIssues-ChangeMe-Now!"
 RELEASE_BASE_URL="https://github.com/wenzhe2024/TrustIssues/releases/latest/download"
 
+ORANGE='\033[38;2;244;104;58m'
+GREEN='\033[38;2;74;222;128m'
+MUTED='\033[38;2;154;149;142m'
+FAINT='\033[38;2;82;78;73m'
+BOLD='\033[1m'
+RESET='\033[0m'
+
+ok() { printf "${GREEN}✓${RESET} %s\n" "$1"; }
+
+printf "\n${BOLD}${ORANGE}TRUSTISSUES${RESET} ${MUTED}INSTALLER${RESET}\n\n"
+
 if [[ "$(id -u)" -ne 0 ]]; then
   echo "error: install.sh must be run as root" >&2
   exit 1
@@ -81,6 +92,7 @@ done
 chown root:root "${INSTALL_DIR}/bin/ti-quota-helper"
 chmod 4755 "${INSTALL_DIR}/bin/ti-quota-helper"
 ln -sf "${INSTALL_DIR}/bin/ti" /usr/local/bin/ti
+ok "Binaries installed"
 
 chmod 0700 "${INSTALL_DIR}/etc" "${INSTALL_DIR}/logs"
 chmod 0755 "${INSTALL_DIR}/box"
@@ -136,11 +148,11 @@ else
   sleep 2
 fi
 
-echo "================================================================"
-echo "NetBird enrollment output (verbatim):"
+printf "\n${FAINT}──────────────────────────────────────────${RESET}\n"
+printf "${BOLD}${ORANGE}NETBIRD${RESET}\n"
 netbird up --management-url "${NETBIRD_URL}" --no-browser 2>&1 || true
-echo "================================================================"
-read -r -p "Press Enter after completing NetBird enrollment to continue..." </dev/tty
+printf "${FAINT}──────────────────────────────────────────${RESET}\n"
+read -r -p "Press Enter to continue..." </dev/tty
 
 PUB_IFACE="$(ip route show default 2>/dev/null | awk '/default/ {print $5; exit}' || true)"
 if [[ -n "${PUB_IFACE}" ]]; then
@@ -191,5 +203,5 @@ if [[ "${HAS_SYSTEMD}" -eq 1 ]]; then
   systemctl enable --now unattended-upgrades.service
 fi
 
-echo "TrustIssues installation complete."
-echo "NOTE: The SSH root default password (${DEFAULT_SSH_ROOT_PASS}, forced change on first login) is completely separate from the ti one-time access pass shown above."
+printf "\n${GREEN}✓${RESET} ${BOLD}Ready${RESET}\n"
+printf "${MUTED}SSH root:${RESET} %s ${FAINT}(change on first login)${RESET}\n" "${DEFAULT_SSH_ROOT_PASS}"

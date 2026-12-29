@@ -198,16 +198,26 @@ func clamp(v, lo, hi uint64) uint64 {
 	return v
 }
 
+const (
+	ansiReset  = "\x1b[0m"
+	ansiBold   = "\x1b[1m"
+	ansiOrange = "\x1b[38;2;244;104;58m"
+	ansiFg     = "\x1b[38;2;247;245;242m"
+	ansiMuted  = "\x1b[38;2;154;149;142m"
+	ansiFaint  = "\x1b[38;2;82;78;73m"
+)
+
 func render(tty *os.File, sliders []slider, sel int, typed string) {
 	var sb strings.Builder
 	sb.WriteString("\x1b[2J\x1b[H")
-	sb.WriteString("TrustIssues Resource Allocation (Up/Down: select, Left/Right: adjust, Digits: exact, Enter: confirm, q: cancel)\r\n\r\n")
+	sb.WriteString(ansiFaint + "╭──────────────────────────────────────────────────────────────────╮" + ansiReset + "\r\n")
+	sb.WriteString(ansiFaint + "│ " + ansiReset + ansiBold + ansiOrange + "TRUSTISSUES" + ansiReset + ansiMuted + "  RESOURCE LIMITS" + ansiReset + strings.Repeat(" ", 38) + ansiFaint + "│" + ansiReset + "\r\n")
+	sb.WriteString(ansiFaint + "├──────────────────────────────────────────────────────────────────┤" + ansiReset + "\r\n")
+	sb.WriteString(ansiFaint + "│" + strings.Repeat(" ", 66) + "│" + ansiReset + "\r\n")
+
 	for i, s := range sliders {
-		cursor := "  "
-		if i == sel {
-			cursor = "> "
-		}
-		width := 30
+		active := i == sel
+		width := 28
 		filled := 0
 		if s.max > s.min {
 			filled = int(((s.val - s.min) * uint64(width)) / (s.max - s.min))
@@ -215,12 +225,41 @@ func render(tty *os.File, sliders []slider, sel int, typed string) {
 		if filled > width {
 			filled = width
 		}
-		bar := strings.Repeat("#", filled) + strings.Repeat("-", width-filled)
+
+		var bar string
+		if active {
+			bar = ansiOrange + strings.Repeat("━", filled) + "●" + ansiFaint + strings.Repeat("─", width-filled) + ansiReset
+		} else {
+			bar = ansiMuted + strings.Repeat("━", filled) + "●" + ansiFaint + strings.Repeat("─", width-filled) + ansiReset
+		}
+
 		valStr := fmt.Sprintf("%d%s", s.val, s.unit)
-		if i == sel && typed != "" {
+		if active && typed != "" {
 			valStr = typed + s.unit + "_"
 		}
-		sb.WriteString(fmt.Sprintf("%s%s [%s] %s (min %d, max %d)\r\n", cursor, s.label, bar, valStr, s.min, s.max))
+		maxStr := fmt.Sprintf("/ %d%s", s.max, s.unit)
+
+		cursor := "  "
+		labelCol := ansiMuted
+		valCol := ansiMuted
+		if active {
+			cursor = ansiOrange + "▸ " + ansiReset
+			labelCol = ansiBold + ansiFg
+			valCol = ansiBold + ansiOrange
+		}
+
+		line := fmt.Sprintf("%s%s%s%s  %s  %s%-8s%s %s%-9s%s",
+			cursor, labelCol, s.label, ansiReset,
+			bar,
+			valCol, valStr, ansiReset,
+			ansiFaint, maxStr, ansiReset,
+		)
+		sb.WriteString(ansiFaint + "│ " + ansiReset + line + ansiFaint + "     │" + ansiReset + "\r\n")
 	}
+
+	sb.WriteString(ansiFaint + "│" + strings.Repeat(" ", 66) + "│" + ansiReset + "\r\n")
+	sb.WriteString(ansiFaint + "├──────────────────────────────────────────────────────────────────┤" + ansiReset + "\r\n")
+	sb.WriteString(ansiFaint + "│ " + ansiMuted + "↑↓ SELECT   ←→ ADJUST   0-9 EXACT   ENTER CONFIRM   Q QUIT      " + ansiFaint + " │" + ansiReset + "\r\n")
+	sb.WriteString(ansiFaint + "╰──────────────────────────────────────────────────────────────────╯" + ansiReset + "\r\n")
 	_, _ = fmt.Fprint(tty, sb.String())
 }
