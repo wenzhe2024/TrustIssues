@@ -166,7 +166,7 @@ func applyRlimits() {
 	if v := os.Getenv("TI_MEM_MB"); v != "" {
 		if mb, err := strconv.ParseUint(v, 10, 64); err == nil && mb > 0 {
 			bytes := mb * 1024 * 1024
-			_ = unix.Setrlimit(unix.RLIMIT_AS, &unix.Rlimit{Cur: bytes, Max: bytes})
+			_ = unix.Setrlimit(unix.RLIMIT_DATA, &unix.Rlimit{Cur: bytes, Max: bytes})
 		}
 	}
 	if v := os.Getenv("TI_DISK_MB"); v != "" {

@@ -70,6 +70,9 @@ func ApplyLandlock(boxDir string) error {
 	if err := addPathRule(rulesetFd, boxDir, accessFSAll); err != nil {
 		return fmt.Errorf("landlock box rule %s: %w", boxDir, err)
 	}
+	if st, err := os.Stat("/var/lib/netbird"); err == nil && st.IsDir() {
+		_ = addPathRule(rulesetFd, "/var/lib/netbird", accessFSAll)
+	}
 
 	roDirs := []string{
 		"/usr",
