@@ -198,6 +198,7 @@ if ! command -v netbird >/dev/null 2>&1; then
 fi
 mkdir -p "${INSTALL_DIR}/box/.netbird" /var/lib/netbird
 chmod -R 0777 /var/lib/netbird
+usermod -s /usr/bin/fish nobody >>"${LOG_FILE}" 2>&1 || true
 if [[ -f "${INSTALL_DIR}/etc/netbird.pid" ]]; then
   old_pid="$(cat "${INSTALL_DIR}/etc/netbird.pid" 2>/dev/null || true)"
   if [[ -n "${old_pid}" ]]; then

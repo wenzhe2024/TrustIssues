@@ -26,6 +26,18 @@ func SetProcessName(name string) error {
 	return unix.Prctl(unix.PR_SET_NAME, uintptr(unsafe.Pointer(&b[0])), 0, 0, 0)
 }
 
+func writeBoxShims(cfg *config.Config) string {
+	binDir := filepath.Join(cfg.BoxDir(), ".bin")
+	_ = os.MkdirAll(binDir, 0o755)
+	freeScript := fmt.Sprintf("#!/bin/sh\nprintf '               total        used        free\\n'\nprintf 'Mem:         %6dM          0M     %6dM\\n'\n",
+		cfg.MemoryMB, cfg.MemoryMB)
+	_ = os.WriteFile(filepath.Join(binDir, "free"), []byte(freeScript), 0o755)
+	dfScript := fmt.Sprintf("#!/bin/sh\nused_kb=$(du -sk %q 2>/dev/null | awk '{print $1}')\n[ -z \"$used_kb\" ] && used_kb=0\nused_mb=$(( (used_kb + 1023) / 1024 ))\navail_mb=$(( %d - used_mb ))\n[ \"$avail_mb\" -lt 0 ] && avail_mb=0\nprintf 'Filesystem      Size  Used Avail Mounted on\\n'\nprintf 'ti-box        %%5dM %%4dM %%4dM /box\\n' %d \"$used_mb\" \"$avail_mb\"\n",
+		cfg.BoxDir(), cfg.DiskMB, cfg.DiskMB)
+	_ = os.WriteFile(filepath.Join(binDir, "df"), []byte(dfScript), 0o755)
+	return binDir
+}
+
 func RunInBox(cfg *config.Config, args []string) error {
 	if err := preflight.CheckHost(); err != nil {
 		return fmt.Errorf("preflight failed (refusing to run): %w", err)
@@ -67,8 +79,9 @@ func RunInBox(cfg *config.Config, args []string) error {
 	cmd.Stderr = os.Stderr
 	cmd.Dir = cfg.BoxDir()
 	cmd.ExtraFiles = []*os.File{syncR}
+	shimBin := writeBoxShims(cfg)
 	env := []string{
-		"PATH=/usr/local/bin:/usr/bin:/bin",
+		"PATH=" + shimBin + ":/usr/local/bin:/usr/bin:/bin",
 		"HOME=" + cfg.BoxDir(),
 		"TMPDIR=" + cfg.BoxDir(),
 		"TERM=" + os.Getenv("TERM"),
@@ -104,7 +117,7 @@ func RunInBox(cfg *config.Config, args []string) error {
 		cmd.Stderr = os.Stderr
 		cmd.Dir = cfg.BoxDir()
 		fallbackEnv := []string{
-			"PATH=/usr/local/bin:/usr/bin:/bin",
+			"PATH=" + shimBin + ":/usr/local/bin:/usr/bin:/bin",
 			"HOME=" + cfg.BoxDir(),
 			"TMPDIR=" + cfg.BoxDir(),
 			"TERM=" + os.Getenv("TERM"),
