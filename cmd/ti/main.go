@@ -88,9 +88,15 @@ func main() {
 			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
 			os.Exit(1)
 		}
-		usedBytes, err := quota.CurrentUsageBytes(cfg.BoxDir(), cfg.ProjectID)
+		hasQuota := quota.CheckSupport(cfg.BoxDir()) == nil
+		var usedBytes uint64
+		if hasQuota {
+			usedBytes, err = quota.CurrentUsageBytes(cfg.BoxDir(), cfg.ProjectID)
+		} else {
+			usedBytes, err = quota.DirUsageBytes(cfg.BoxDir())
+		}
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "ti: cannot read current disk quota usage (refusing to configure): %v\n", err)
+			fmt.Fprintf(os.Stderr, "ti: cannot read current disk usage (refusing to configure): %v\n", err)
 			os.Exit(1)
 		}
 		minDiskMB := (usedBytes + 1024*1024 - 1) / (1024 * 1024)
@@ -108,12 +114,14 @@ func main() {
 			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
 			os.Exit(1)
 		}
-		helper := filepath.Join(cfg.BinDir(), "ti-quota-helper")
-		cmd := exec.Command(helper, cfg.BoxDir(), strconv.FormatUint(uint64(cfg.ProjectID), 10), strconv.FormatUint(lim.DiskMB, 10))
-		cmd.Stderr = os.Stderr
-		if err := cmd.Run(); err != nil {
-			fmt.Fprintf(os.Stderr, "ti: failed to apply disk quota: %v\n", err)
-			os.Exit(1)
+		if hasQuota {
+			helper := filepath.Join(cfg.BinDir(), "ti-quota-helper")
+			cmd := exec.Command(helper, cfg.BoxDir(), strconv.FormatUint(uint64(cfg.ProjectID), 10), strconv.FormatUint(lim.DiskMB, 10))
+			cmd.Stderr = os.Stderr
+			if err := cmd.Run(); err != nil {
+				fmt.Fprintf(os.Stderr, "ti: failed to apply disk quota: %v\n", err)
+				os.Exit(1)
+			}
 		}
 		cfg.MemoryMB = lim.MemoryMB
 		cfg.Cores = lim.Cores

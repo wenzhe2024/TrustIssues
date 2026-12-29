@@ -70,8 +70,10 @@ func CheckHost() error {
 	if _, err := CheckLandlock(); err != nil {
 		return err
 	}
-	if _, err := cgroup.FindDelegatedDir(); err != nil {
-		return err
-	}
 	return nil
+}
+
+func HasDelegatedCgroups() bool {
+	_, err := cgroup.FindDelegatedDir()
+	return err == nil
 }

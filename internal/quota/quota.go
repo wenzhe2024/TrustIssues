@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -135,6 +136,27 @@ func CurrentUsageBytes(dir string, projectID uint32) (uint64, error) {
 		return 0, fmt.Errorf("quotactl Q_GETQUOTA on %s (project %d): %w", dev, projectID, errno)
 	}
 	return dq.CurSpace, nil
+}
+
+func DirUsageBytes(dir string) (uint64, error) {
+	var total uint64
+	err := filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return nil
+		}
+		if info.Size() > 0 {
+			total += uint64(info.Size())
+		}
+		return nil
+	})
+	return total, err
 }
 
 func ValidateShrink(currentBytes, requestedMB uint64) error {

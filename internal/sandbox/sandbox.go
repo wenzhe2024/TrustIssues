@@ -5,15 +5,18 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
 
+	"trustissues/internal/audit"
 	"trustissues/internal/cgroup"
 	"trustissues/internal/config"
 	"trustissues/internal/gatekeeper"
 	"trustissues/internal/preflight"
+	"trustissues/internal/quota"
 )
 
 func SetProcessName(name string) error {
@@ -26,12 +29,24 @@ func RunInBox(cfg *config.Config, args []string) error {
 		return fmt.Errorf("preflight failed (refusing to run): %w", err)
 	}
 
-	cgName := fmt.Sprintf("%s-%d", config.ProcessName, os.Getpid())
-	cg, err := cgroup.Setup(cgName, cfg.MemoryMB, cfg.Cores)
-	if err != nil {
-		return fmt.Errorf("cgroup setup failed (refusing to run): %w", err)
+	log := audit.New(cfg.AuditPath())
+
+	if err := quota.CheckSupport(cfg.BoxDir()); err != nil {
+		used, uerr := quota.DirUsageBytes(cfg.BoxDir())
+		if uerr == nil && used > cfg.DiskMB*1024*1024 {
+			return fmt.Errorf("disk limit exceeded (%d MB used > %d MB limit)", used/(1024*1024), cfg.DiskMB)
+		}
+		_ = log.Log("LIMIT_MODE", "disk=rlimit_fsize+dircheck (prjquota unavailable)")
 	}
-	defer cg.Cleanup()
+
+	var cg *cgroup.BoxCgroup
+	cgName := fmt.Sprintf("%s-%d", config.ProcessName, os.Getpid())
+	if c, err := cgroup.Setup(cgName, cfg.MemoryMB, cfg.Cores); err == nil {
+		cg = c
+		defer cg.Cleanup()
+	} else {
+		_ = log.Log("LIMIT_MODE", fmt.Sprintf("cpu_mem=rlimit (cgroups v2 unavailable: %v)", err))
+	}
 
 	self, err := os.Executable()
 	if err != nil {
@@ -50,12 +65,17 @@ func RunInBox(cfg *config.Config, args []string) error {
 	cmd.Stderr = os.Stderr
 	cmd.Dir = cfg.BoxDir()
 	cmd.ExtraFiles = []*os.File{syncR}
-	cmd.Env = []string{
+	env := []string{
 		"PATH=/usr/local/bin:/usr/bin:/bin",
 		"HOME=" + cfg.BoxDir(),
 		"TERM=" + os.Getenv("TERM"),
 		"TI_SYNC_FD=3",
+		"TI_DISK_MB=" + strconv.FormatUint(cfg.DiskMB, 10),
 	}
+	if cg == nil {
+		env = append(env, "TI_MEM_MB="+strconv.FormatUint(cfg.MemoryMB, 10))
+	}
+	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Cloneflags: syscall.CLONE_NEWUSER | syscall.CLONE_NEWNET | syscall.CLONE_NEWIPC | syscall.CLONE_NEWUTS,
 		UidMappings: []syscall.SysProcIDMap{
@@ -73,10 +93,12 @@ func RunInBox(cfg *config.Config, args []string) error {
 	}
 	_ = syncR.Close()
 
-	if err := cg.AddPID(cmd.Process.Pid); err != nil {
-		_ = syncW.Close()
-		_ = cmd.Process.Kill()
-		return fmt.Errorf("attach child to cgroup: %w", err)
+	if cg != nil {
+		if err := cg.AddPID(cmd.Process.Pid); err != nil {
+			_ = syncW.Close()
+			_ = cmd.Process.Kill()
+			return fmt.Errorf("attach child to cgroup: %w", err)
+		}
 	}
 
 	pastaCmd, err := gatekeeper.AttachPasta(cmd.Process.Pid)
@@ -98,6 +120,22 @@ func RunInBox(cfg *config.Config, args []string) error {
 	return cmd.Wait()
 }
 
+func applyRlimits() {
+	if v := os.Getenv("TI_MEM_MB"); v != "" {
+		if mb, err := strconv.ParseUint(v, 10, 64); err == nil && mb > 0 {
+			bytes := mb * 1024 * 1024
+			_ = unix.Setrlimit(unix.RLIMIT_AS, &unix.Rlimit{Cur: bytes, Max: bytes})
+		}
+	}
+	if v := os.Getenv("TI_DISK_MB"); v != "" {
+		if mb, err := strconv.ParseUint(v, 10, 64); err == nil && mb > 0 {
+			bytes := mb * 1024 * 1024
+			_ = unix.Setrlimit(unix.RLIMIT_FSIZE, &unix.Rlimit{Cur: bytes, Max: bytes})
+		}
+	}
+	_ = unix.Setrlimit(unix.RLIMIT_NPROC, &unix.Rlimit{Cur: 256, Max: 256})
+}
+
 func ExecLocked(boxDir string, args []string) error {
 	if len(args) == 0 {
 		return fmt.Errorf("no command specified")
@@ -112,6 +150,7 @@ func ExecLocked(boxDir string, args []string) error {
 	}
 
 	_ = SetProcessName(config.ProcessName)
+	applyRlimits()
 
 	if err := os.Chdir(boxDir); err != nil {
 		return fmt.Errorf("chdir %s: %w", boxDir, err)

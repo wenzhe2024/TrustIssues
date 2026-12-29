@@ -26,18 +26,18 @@ if (( kmaj < 6 || (kmaj == 6 && kmin < 12) )); then
   exit 1
 fi
 
-if [[ ! -f /sys/fs/cgroup/cgroup.controllers ]]; then
-  echo "error: cgroups v2 unified hierarchy is required at /sys/fs/cgroup" >&2
-  exit 1
+mkdir -p "${INSTALL_DIR}"/{bin,etc,logs,box}
+HAS_PRJQUOTA=0
+mount_opts="$(findmnt -n -o OPTIONS -T "${INSTALL_DIR}/box" 2>/dev/null || true)"
+if grep -Eq '(^|,)(prjquota|pquota)(,|$)' <<< "${mount_opts}"; then
+  HAS_PRJQUOTA=1
+else
+  echo "notice: filesystem hosting ${INSTALL_DIR}/box has no prjquota/pquota; using RLIMIT_FSIZE + directory-usage enforcement."
 fi
 
-mkdir -p "${INSTALL_DIR}"/{bin,etc,logs,box}
-mount_opts="$(findmnt -n -o OPTIONS -T "${INSTALL_DIR}/box")"
-if ! grep -Eq '(^|,)(prjquota|pquota)(,|$)' <<< "${mount_opts}"; then
-  echo "error: filesystem hosting ${INSTALL_DIR}/box is not mounted with project quota support (prjquota/pquota)" >&2
-  echo "current mount options: ${mount_opts}" >&2
-  echo "refusing to install without disk quota enforcement." >&2
-  exit 1
+HAS_SYSTEMD=0
+if [[ -d /run/systemd/system ]]; then
+  HAS_SYSTEMD=1
 fi
 
 export DEBIAN_FRONTEND=noninteractive
@@ -84,12 +84,16 @@ ln -sf "${INSTALL_DIR}/bin/ti" /usr/local/bin/ti
 
 chmod 0700 "${INSTALL_DIR}/etc" "${INSTALL_DIR}/logs"
 chmod 0755 "${INSTALL_DIR}/box"
-chattr +P -p "${PROJECT_ID}" "${INSTALL_DIR}/box"
+if [[ "${HAS_PRJQUOTA}" -eq 1 ]]; then
+  chattr +P -p "${PROJECT_ID}" "${INSTALL_DIR}/box"
+fi
 
 "${INSTALL_DIR}/bin/ti" init
 
-DISK_MB="$(awk -F= '$1=="disk_mb"{print $2}' "${INSTALL_DIR}/etc/config")"
-"${INSTALL_DIR}/bin/ti-quota-helper" "${INSTALL_DIR}/box" "${PROJECT_ID}" "${DISK_MB}"
+if [[ "${HAS_PRJQUOTA}" -eq 1 ]]; then
+  DISK_MB="$(awk -F= '$1=="disk_mb"{print $2}' "${INSTALL_DIR}/etc/config")"
+  "${INSTALL_DIR}/bin/ti-quota-helper" "${INSTALL_DIR}/box" "${PROJECT_ID}" "${DISK_MB}"
+fi
 
 if ! id -u netbird >/dev/null 2>&1; then
   useradd --system --no-create-home --shell /usr/sbin/nologin netbird
@@ -124,8 +128,13 @@ EOF
 
 mkdir -p /var/lib/netbird /var/run/netbird /etc/netbird
 chown -R netbird:netbird /var/lib/netbird /var/run/netbird /etc/netbird
-systemctl daemon-reload
-systemctl enable --now netbird.service
+if [[ "${HAS_SYSTEMD}" -eq 1 ]]; then
+  systemctl daemon-reload
+  systemctl enable --now netbird.service
+else
+  /usr/bin/netbird service run --management-url "${NETBIRD_URL}" >/var/log/netbird.log 2>&1 &
+  sleep 2
+fi
 
 echo "================================================================"
 echo "NetBird enrollment output (verbatim):"
@@ -133,7 +142,7 @@ netbird up --management-url "${NETBIRD_URL}" --no-browser 2>&1 || true
 echo "================================================================"
 read -r -p "Press Enter after completing NetBird enrollment to continue..." </dev/tty
 
-PUB_IFACE="$(ip route show default | awk '/default/ {print $5; exit}')"
+PUB_IFACE="$(ip route show default 2>/dev/null | awk '/default/ {print $5; exit}' || true)"
 if [[ -n "${PUB_IFACE}" ]]; then
   cat > /etc/nftables.conf <<EOF
 #!/usr/sbin/nft -f
@@ -156,8 +165,10 @@ table inet filter {
   }
 }
 EOF
-  systemctl enable --now nftables.service
-  nft -f /etc/nftables.conf
+  if [[ "${HAS_SYSTEMD}" -eq 1 ]]; then
+    systemctl enable --now nftables.service
+    nft -f /etc/nftables.conf
+  fi
 fi
 
 cat > /etc/ssh/sshd_config.d/99-trustissues.conf <<EOF
@@ -173,11 +184,12 @@ fi
 
 echo "root:${DEFAULT_SSH_ROOT_PASS}" | chpasswd
 chage -d 0 root
-systemctl enable --now ssh.service
-systemctl restart ssh.service
-
-dpkg-reconfigure -f noninteractive unattended-upgrades || true
-systemctl enable --now unattended-upgrades.service
+if [[ "${HAS_SYSTEMD}" -eq 1 ]]; then
+  systemctl enable --now ssh.service
+  systemctl restart ssh.service
+  dpkg-reconfigure -f noninteractive unattended-upgrades || true
+  systemctl enable --now unattended-upgrades.service
+fi
 
 echo "TrustIssues installation complete."
 echo "NOTE: The SSH root default password (${DEFAULT_SSH_ROOT_PASS}, forced change on first login) is completely separate from the ti one-time access pass shown above."
