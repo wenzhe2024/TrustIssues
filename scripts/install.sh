@@ -203,10 +203,15 @@ export NB_USE_NETSTACK_MODE=true
 exec /usr/bin/netbird service run --management-url ${NETBIRD_URL} --config ${INSTALL_DIR}/box/.netbird/config.json --daemon-addr unix://${INSTALL_DIR}/box/.netbird/netbird.sock
 EOF
 chmod +x "${INSTALL_DIR}/box/services/netbird/run"
-pkill -x s6-svscan 2>/dev/null || true
-pkill -x netbird 2>/dev/null || true
+if [[ -f "${INSTALL_DIR}/etc/svscan.pid" ]]; then
+  old_pid="$(cat "${INSTALL_DIR}/etc/svscan.pid" 2>/dev/null || true)"
+  if [[ -n "${old_pid}" ]]; then
+    kill "${old_pid}" 2>/dev/null || true
+  fi
+fi
 sleep 1
 "${INSTALL_DIR}/bin/ti" run --supervise >>"${LOG_FILE}" 2>&1 &
+echo $! > "${INSTALL_DIR}/etc/svscan.pid"
 sleep 3
 printf "\n${FAINT}────────────────────────────────────────────────────────${RESET}\n"
 printf "${BOLD}${ORANGE}NetBird${RESET} ${MUTED}(Box)${RESET}\n\n"
