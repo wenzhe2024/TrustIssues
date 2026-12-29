@@ -189,7 +189,11 @@ if [[ "${HAS_SYSTEMD}" -eq 1 ]]; then
   systemctl daemon-reload >>"${LOG_FILE}" 2>&1 || true
   systemctl enable --now netbird.service >>"${LOG_FILE}" 2>&1 || true
 else
-  /usr/bin/netbird service run --management-url "${NETBIRD_URL}" >/var/log/netbird.log 2>&1 &
+  if [[ -c /dev/net/tun ]]; then
+    /usr/bin/netbird service run --management-url "${NETBIRD_URL}" >/var/log/netbird.log 2>&1 &
+  else
+    NB_USE_NETSTACK_MODE=true /usr/bin/netbird service run --management-url "${NETBIRD_URL}" >/var/log/netbird.log 2>&1 &
+  fi
   sleep 2
 fi
 printf "\n${FAINT}────────────────────────────────────────────────────────${RESET}\n"
