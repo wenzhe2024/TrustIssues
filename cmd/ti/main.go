@@ -1,0 +1,177 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+
+	"trustissues/internal/audit"
+	"trustissues/internal/auth"
+	"trustissues/internal/config"
+	"trustissues/internal/preflight"
+	"trustissues/internal/quota"
+	"trustissues/internal/sandbox"
+	"trustissues/internal/tui"
+)
+
+func main() {
+	if len(os.Args) < 2 {
+		usage()
+		os.Exit(2)
+	}
+
+	switch os.Args[1] {
+	case "__exec":
+		if len(os.Args) < 4 {
+			os.Exit(2)
+		}
+		if err := sandbox.ExecLocked(os.Args[2], os.Args[3:]); err != nil {
+			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
+			os.Exit(1)
+		}
+	case "run":
+		args := os.Args[2:]
+		if len(args) > 0 && args[0] == "--" {
+			args = args[1:]
+		}
+		if len(args) == 0 {
+			fmt.Fprintln(os.Stderr, "usage: ti run -- <command> [args...]")
+			os.Exit(2)
+		}
+		cfg, err := config.Load("")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
+			os.Exit(1)
+		}
+		if err := sandbox.RunInBox(cfg, args); err != nil {
+			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
+			os.Exit(1)
+		}
+	case "enter":
+		cfg, err := config.Load("")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
+			os.Exit(1)
+		}
+		log := audit.New(cfg.AuditPath())
+		if err := auth.PromptAndVerify(cfg.HashPath(), log); err != nil {
+			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
+			os.Exit(1)
+		}
+		if err := sandbox.RunInBox(cfg, []string{"/bin/sh"}); err != nil {
+			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
+			os.Exit(1)
+		}
+	case "configure":
+		cfg, err := config.Load("")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
+			os.Exit(1)
+		}
+		log := audit.New(cfg.AuditPath())
+		if err := auth.PromptAndVerify(cfg.HashPath(), log); err != nil {
+			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
+			os.Exit(1)
+		}
+		usedBytes, err := quota.CurrentUsageBytes(cfg.BoxDir(), cfg.ProjectID)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "ti: cannot read current disk quota usage (refusing to configure): %v\n", err)
+			os.Exit(1)
+		}
+		minDiskMB := (usedBytes + 1024*1024 - 1) / (1024 * 1024)
+		bounds, err := tui.HostBounds(cfg.BoxDir(), minDiskMB)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
+			os.Exit(1)
+		}
+		lim, err := tui.RunSliders(tui.Limits{
+			MemoryMB: cfg.MemoryMB,
+			Cores:    cfg.Cores,
+			DiskMB:   cfg.DiskMB,
+		}, bounds)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
+			os.Exit(1)
+		}
+		helper := filepath.Join(cfg.BinDir(), "ti-quota-helper")
+		cmd := exec.Command(helper, cfg.BoxDir(), strconv.FormatUint(uint64(cfg.ProjectID), 10), strconv.FormatUint(lim.DiskMB, 10))
+		cmd.Stderr = os.Stderr
+		if err := cmd.Run(); err != nil {
+			fmt.Fprintf(os.Stderr, "ti: failed to apply disk quota: %v\n", err)
+			os.Exit(1)
+		}
+		cfg.MemoryMB = lim.MemoryMB
+		cfg.Cores = lim.Cores
+		cfg.DiskMB = lim.DiskMB
+		if err := cfg.Save(); err != nil {
+			fmt.Fprintf(os.Stderr, "ti: save config: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("Updated limits: MEMORY=%dMB CORES=%d DISK=%dMB\n", cfg.MemoryMB, cfg.Cores, cfg.DiskMB)
+	case "init":
+		cfg := config.Default("")
+		if err := os.MkdirAll(cfg.BoxDir(), 0o755); err != nil {
+			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
+			os.Exit(1)
+		}
+		if len(os.Args) < 3 || os.Args[2] != "--non-interactive" {
+			bounds, err := tui.HostBounds(cfg.BoxDir(), 64)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "ti: %v\n", err)
+				os.Exit(1)
+			}
+			lim, err := tui.RunSliders(tui.Limits{
+				MemoryMB: cfg.MemoryMB,
+				Cores:    cfg.Cores,
+				DiskMB:   cfg.DiskMB,
+			}, bounds)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "ti: %v\n", err)
+				os.Exit(1)
+			}
+			cfg.MemoryMB = lim.MemoryMB
+			cfg.Cores = lim.Cores
+			cfg.DiskMB = lim.DiskMB
+		}
+		if err := cfg.Save(); err != nil {
+			fmt.Fprintf(os.Stderr, "ti: %v\n", err)
+			os.Exit(1)
+		}
+		pass, err := auth.GeneratePass()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "ti: generate access pass: %v\n", err)
+			os.Exit(1)
+		}
+		hash, err := auth.HashPass(pass)
+		if err != nil {
+			clear(pass)
+			fmt.Fprintf(os.Stderr, "ti: hash access pass: %v\n", err)
+			os.Exit(1)
+		}
+		if err := auth.StoreHash(cfg.HashPath(), hash); err != nil {
+			clear(pass)
+			fmt.Fprintf(os.Stderr, "ti: store access pass hash: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println("================================================================")
+		fmt.Println("ONE-TIME ACCESS PASS (shown once, never logged, no recovery):")
+		fmt.Println(string(pass))
+		fmt.Println("================================================================")
+		clear(pass)
+	case "preflight":
+		if err := preflight.CheckHost(); err != nil {
+			fmt.Fprintf(os.Stderr, "preflight failed: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println("preflight ok")
+	default:
+		usage()
+		os.Exit(2)
+	}
+}
+
+func usage() {
+	fmt.Fprintln(os.Stderr, "usage: ti <run -- <cmd> | enter | configure | init | preflight>")
+}
