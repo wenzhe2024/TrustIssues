@@ -2,8 +2,10 @@ package sandbox
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"syscall"
@@ -69,6 +71,8 @@ func RunInBox(cfg *config.Config, args []string) error {
 		"PATH=/usr/local/bin:/usr/bin:/bin",
 		"HOME=" + cfg.BoxDir(),
 		"TERM=" + os.Getenv("TERM"),
+		"LANG=C.UTF-8",
+		"LC_ALL=C.UTF-8",
 		"TI_SYNC_FD=3",
 		"TI_DISK_MB=" + strconv.FormatUint(cfg.DiskMB, 10),
 	}
@@ -102,6 +106,8 @@ func RunInBox(cfg *config.Config, args []string) error {
 			"PATH=/usr/local/bin:/usr/bin:/bin",
 			"HOME=" + cfg.BoxDir(),
 			"TERM=" + os.Getenv("TERM"),
+			"LANG=C.UTF-8",
+			"LC_ALL=C.UTF-8",
 			"TI_DISK_MB=" + strconv.FormatUint(cfg.DiskMB, 10),
 			"TI_NO_NS=1",
 		}
@@ -109,7 +115,12 @@ func RunInBox(cfg *config.Config, args []string) error {
 			fallbackEnv = append(fallbackEnv, "TI_MEM_MB="+strconv.FormatUint(cfg.MemoryMB, 10))
 		}
 		if os.Geteuid() == 0 {
-			_ = os.Chown(cfg.BoxDir(), 65534, 65534)
+			_ = filepath.WalkDir(cfg.BoxDir(), func(p string, _ fs.DirEntry, err error) error {
+				if err == nil {
+					_ = os.Chown(p, 65534, 65534)
+				}
+				return nil
+			})
 			fallbackEnv = append(fallbackEnv, "TI_DROP_UID=65534")
 		}
 		cmd.Env = fallbackEnv
