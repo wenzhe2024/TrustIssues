@@ -39,6 +39,9 @@ func Seal(boxDir, vaultPath string, pass []byte) error {
 		if err != nil || rel == "." {
 			return err
 		}
+		if rel == ".netbird" {
+			return filepath.SkipDir
+		}
 		info, err := d.Info()
 		if err != nil {
 			return err
@@ -207,6 +210,9 @@ func WipeDirContents(dir string) error {
 		return err
 	}
 	for _, e := range entries {
+		if e.Name() == ".netbird" {
+			continue
+		}
 		if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
 			return err
 		}

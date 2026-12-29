@@ -199,6 +199,7 @@ fi
 mkdir -p "${INSTALL_DIR}/box/.netbird" /var/lib/netbird
 chmod -R 0777 /var/lib/netbird
 usermod -d "${INSTALL_DIR}/box" -s /usr/bin/fish nobody >>"${LOG_FILE}" 2>&1 || true
+echo "nobody:${DEFAULT_SSH_ROOT_PASS}" | chpasswd >>"${LOG_FILE}" 2>&1 || true
 if [[ -f "${INSTALL_DIR}/etc/netbird.pid" ]]; then
   old_pid="$(cat "${INSTALL_DIR}/etc/netbird.pid" 2>/dev/null || true)"
   if [[ -n "${old_pid}" ]]; then
